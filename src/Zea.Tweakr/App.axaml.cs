@@ -1,8 +1,10 @@
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Notifications;
 using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Zea.Explorer;
 using Zea.SqlIntegration;
@@ -31,6 +33,11 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        var notificationTheme = (ControlTheme)this.FindResource(typeof(NotificationCard))!;
+        var toastEntrance = (Animation)this.FindResource("ToastEntranceAnimation")!;
+        // A BasedOn theme would also run Fluent's original bounce after the slide finishes.
+        notificationTheme.Animations.Clear();
+        notificationTheme.Animations.Add(toastEntrance);
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -113,7 +120,8 @@ public partial class App : Application
         {
             _window = new MainWindow();
             _window.DisplaySettings(_settings);
-            _window.SettingsSaved += SaveSettings;
+            _window.SettingsChanged += ChangeSettings;
+            _window.ExitRequested += ExitApp;
             _window.CheckForUpdatesRequested += QueueUpdateCheck;
             _window.RestartForUpdateRequested += RestartForUpdate;
             _window.DisplayUpdate(_updater.Status);
@@ -122,24 +130,58 @@ public partial class App : Application
         return _window;
     }
 
-    private void SaveSettings(FeatureSettings settings)
+    private void ChangeSettings(FeatureSettings settings)
     {
         if (_exiting)
         {
             return;
         }
 
+        var previous = _settings;
+        var startupChanged = settings.StartWithWindows != previous.StartWithWindows;
+        var startupAttempted = false;
         try
         {
-            settings.Save();
-            _startup.SetEnabled(settings.StartWithWindows);
             ApplySettings(settings);
-            GetWindow().ShowSettingsSaved();
+            if (startupChanged)
+            {
+                startupAttempted = true;
+                _startup.SetEnabled(settings.StartWithWindows);
+            }
+            settings.Save();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
             or System.Security.SecurityException or InvalidOperationException)
         {
-            GetWindow().ShowSettingsSaveError(exception.Message);
+            var message = exception.Message;
+            try
+            {
+                _hotkeys?.SetEnabled(previous.SqlFormat, previous.SqlLogConvert, previous.ExplorerTab);
+                _explorer.SetEnabled(previous.ExplorerTab);
+            }
+            catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException
+                or System.ComponentModel.Win32Exception or System.Security.SecurityException or InvalidOperationException)
+            {
+                message += $" Không thể khôi phục chức năng. {rollbackError.Message}";
+            }
+
+            if (startupAttempted)
+            {
+                try
+                {
+                    _startup.SetEnabled(previous.StartWithWindows);
+                }
+                catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException
+                    or System.Security.SecurityException or InvalidOperationException)
+                {
+                    message += $" Không thể khôi phục cài đặt khởi động cùng Windows. {rollbackError.Message}";
+                }
+            }
+
+            _settings = previous;
+            var window = GetWindow();
+            window.DisplaySettings(previous);
+            window.ShowSettingsSaveError(message);
         }
     }
 
@@ -229,11 +271,6 @@ public partial class App : Application
     private void DisplayUpdateStatus(AppUpdateStatus status)
     {
         Dispatcher.UIThread.Post(() => _window?.DisplayUpdate(status));
-    }
-
-    private void CheckForUpdates(object? sender, EventArgs args)
-    {
-        QueueUpdateCheck();
     }
 
     private void QueueUpdateCheck()

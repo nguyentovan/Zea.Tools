@@ -4,41 +4,66 @@
         x:Class="Zea.Tweakr.MainWindow"
         Title="Zea.Tweakr"
         Icon="/Assets/Zea.Tweakr.ico"
-        Width="560"
-        SizeToContent="Height"
-        MinWidth="400"
+        Width="760"
+        Height="480"
+        MinWidth="640"
+        MinHeight="420"
         WindowStartupLocation="CenterScreen"
         WindowDecorationsTheme="{StaticResource SettingsWindowDecorations}"
         ExtendClientAreaToDecorationsHint="True"
         WindowDecorations="Full">
   <Panel Margin="{Binding $parent[Window].WindowDecorationMargin}">
-    <StackPanel Margin="28" Spacing="16">
+    <Grid Margin="28" RowDefinitions="Auto,*" RowSpacing="24">
       <TextBlock Text="Cài đặt" Classes="headline-small" />
-      <Border Background="{DynamicResource Md3SurfaceContainerBrush}" CornerRadius="24" Padding="24">
-        <StackPanel Spacing="12">
-          <CheckBox x:Name="ExplorerTabOption" HorizontalAlignment="Stretch">
-            <TextBlock Text="Tab File Explorer · Win+E" TextWrapping="Wrap" />
-          </CheckBox>
-          <CheckBox x:Name="SqlFormatOption" HorizontalAlignment="Stretch">
-            <TextBlock Text="Định dạng SQL · Ctrl+K, Ctrl+Y" TextWrapping="Wrap" />
-          </CheckBox>
-          <CheckBox x:Name="SqlLogConvertOption" HorizontalAlignment="Stretch">
-            <TextBlock Text="Chuyển log thành SQL · Ctrl+K, Ctrl+G" TextWrapping="Wrap" />
-          </CheckBox>
-          <CheckBox x:Name="StartWithWindowsOption" HorizontalAlignment="Stretch">
-            <TextBlock Text="Khởi động cùng Windows" TextWrapping="Wrap" />
-          </CheckBox>
-        </StackPanel>
-      </Border>
-      <StackPanel Spacing="12">
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-          <Button x:Name="CheckUpdateButton" Grid.Column="0" Classes="outlined" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="40" Click="CheckForUpdates">Kiểm tra cập nhật</Button>
-          <Button Grid.Column="1" Classes="outlined" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="40" Click="HideSettings">Ẩn vào khay</Button>
-        </Grid>
-        <Button x:Name="RestartUpdateButton" Classes="tonal" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="40" IsVisible="False" Click="RestartForUpdate">Cập nhật và khởi động lại</Button>
-        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="40" Click="SaveSettings">Lưu cài đặt</Button>
-      </StackPanel>
-    </StackPanel>
+      <TabControl x:Name="SettingsNavigation" Grid.Row="1" Classes="settings-navigation"
+                  TabStripPlacement="Left" SelectedIndex="0" Padding="24,0,0,0"
+                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+        <TabItem Header="Chức năng">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="16">
+              <Border Classes="settings-section">
+                <StackPanel Spacing="4">
+                  <CheckBox x:Name="ExplorerTabOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                    <TextBlock Text="Tab File Explorer · Win+E" TextWrapping="Wrap" />
+                  </CheckBox>
+                  <CheckBox x:Name="SqlFormatOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                    <TextBlock Text="Định dạng SQL · Ctrl+K, Ctrl+Y" TextWrapping="Wrap" />
+                  </CheckBox>
+                  <CheckBox x:Name="SqlLogConvertOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                    <TextBlock Text="Chuyển log thành SQL · Ctrl+K, Ctrl+G" TextWrapping="Wrap" />
+                  </CheckBox>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Hệ thống">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="16">
+              <Border Classes="settings-section">
+                <StackPanel Spacing="4">
+                  <CheckBox x:Name="StartWithWindowsOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                    <TextBlock Text="Khởi động cùng Windows" TextWrapping="Wrap" />
+                  </CheckBox>
+                  <CheckBox x:Name="CloseToTrayOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                    <TextBlock Text="Thu nhỏ xuống khay hệ thống khi đóng" TextWrapping="Wrap" />
+                  </CheckBox>
+                </StackPanel>
+              </Border>
+              <Border Classes="settings-section">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Cập nhật" FontWeight="Medium" />
+                  <WrapPanel Orientation="Horizontal">
+                    <Button x:Name="CheckUpdateButton" Classes="outlined" Margin="0,0,12,8" Click="CheckForUpdates">Kiểm tra cập nhật</Button>
+                    <Button x:Name="RestartUpdateButton" Classes="tonal" Margin="0,0,0,8" IsVisible="False" Click="RestartForUpdate">Cập nhật và khởi động lại</Button>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+    </Grid>
     <notifications:WindowNotificationManager x:Name="SettingsToast" Position="TopRight" MaxItems="1" />
   </Panel>
 </Window>

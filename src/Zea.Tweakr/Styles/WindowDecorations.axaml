@@ -65,7 +65,9 @@
                     IsVisible="{TemplateBinding HasTitleBar}">
                 <TextBlock Text="{TemplateBinding Title}" Margin="16,0,12,0"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           IsHitTestVisible="False" FontSize="14" FontWeight="Medium"
+                           IsHitTestVisible="False" FontSize="{StaticResource Md3LabelLargeSize}" FontWeight="Medium"
+                           LineHeight="{StaticResource Md3LabelLargeLineHeight}"
+                           LetterSpacing="{StaticResource Md3LabelLargeTracking}"
                            Foreground="{DynamicResource Md3OnSurfaceBrush}" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                   <Button Name="PART_MinimizeButton" Theme="{StaticResource SettingsCaptionButton}"

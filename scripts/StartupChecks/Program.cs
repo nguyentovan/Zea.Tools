@@ -32,13 +32,17 @@ internal static class StartupChecks
         }
         Console.WriteLine("PASS portable and raw startup commands");
 
-        var json = JsonSerializer.Serialize(new FeatureSettings { StartWithWindows = true, ExplorerTab = false });
+        Require(new FeatureSettings().CloseToTray, "Close to tray must be enabled by default.");
+        var json = JsonSerializer.Serialize(new FeatureSettings { StartWithWindows = true, ExplorerTab = false, CloseToTray = false });
         Require(!json.Contains(nameof(FeatureSettings.StartWithWindows), StringComparison.Ordinal),
             "Windows startup state must not be stored in settings JSON.");
+        Require(!JsonSerializer.Deserialize<FeatureSettings>(json)!.CloseToTray,
+            "An explicitly disabled close-to-tray preference must survive a JSON round trip.");
         var settings = JsonSerializer.Deserialize<FeatureSettings>("{\"StartWithWindows\":true,\"ExplorerTab\":false,\"SqlFormat\":false,\"SqlLogConvert\":true}")!;
         Require(!settings.StartWithWindows && !settings.ExplorerTab && !settings.SqlFormat && settings.SqlLogConvert,
             "Old JSON must not enable startup or change the existing feature flags.");
-        Console.WriteLine("PASS startup state stays out of settings JSON");
+        Require(settings.CloseToTray, "Old JSON without CloseToTray must preserve hiding to tray on close.");
+        Console.WriteLine("PASS close-to-tray JSON defaults and round trip, startup state stays out of JSON");
 
         var subKeyPath = @"Software\Zea.Tweakr\StartupChecks\" + Guid.NewGuid().ToString("N");
         try

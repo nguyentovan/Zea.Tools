@@ -53,7 +53,8 @@ try {
         Invoke-Dotnet @(
             'publish', "src/$project/$project.csproj", '--configuration', 'Release',
             '--runtime', 'win-x64', '--self-contained', 'true', '--output', $publishDirectory,
-            "-p:Version=$Version", '-p:PublishSelfContained=true', '-p:PublishSingleFile=false', '-p:PublishTrimmed=false'
+            "-p:Version=$Version", '-p:PublishSelfContained=true', '-p:PublishSingleFile=false', '-p:PublishTrimmed=false',
+            '-p:PublishReadyToRun=true'
         )
     }
     Copy-Item -LiteralPath (Join-Path $repositoryRoot 'LICENSE') -Destination (Join-Path $publishDirectory 'LICENSE')
@@ -73,7 +74,9 @@ Các thông báo của thành phần bên thứ ba được giữ trong thư m�
 | SQLFluff | [MIT](licenses/SQLFluff.txt) |
 | Microsoft ScriptDom | [MIT](licenses/ScriptDom.txt) |
 | Velopack | [MIT](licenses/Velopack.txt) |
-| Material3.Avalonia | [Apache 2.0](licenses/Material3.Avalonia.txt), [NOTICE](licenses/Material3.Avalonia.NOTICE.txt) |
+| Avalonia và Avalonia.Themes.Fluent | [MIT](licenses/Avalonia.txt) |
+| Token Google Material 3 v0.192 đã điều chỉnh | [Apache 2.0](licenses/MaterialTokens.txt), [thông báo](licenses/MaterialTokens.NOTICE.txt) |
+| Roboto Regular và Medium | [Apache 2.0](licenses/Roboto.txt), [thông báo](licenses/Roboto.NOTICE.txt) |
 
 Các package NuGet khác giữ giấy phép của upstream. Danh sách dependency và hướng dẫn build nằm trong mã nguồn của tag trên.
 '@

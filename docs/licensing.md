@@ -14,9 +14,13 @@ Phạm vi cấp phép trên áp dụng cho `Zea.SqlFormat`. Các project khác c
 | [SQLFluff](https://github.com/sqlfluff/sqlfluff/tree/4.5.0) | Grammar SELECT, JOIN và WITH port sang C# | [MIT](../src/Zea.SqlFormat/licenses/SQLFluff.txt) |
 | [Microsoft ScriptDom](https://github.com/microsoft/SqlScriptDOM) | Phân tích T-SQL | [MIT](../src/Zea.SqlFormat/licenses/ScriptDom.txt) |
 | [Velopack](https://github.com/velopack/velopack) | Đóng gói portable và cập nhật ứng dụng | [MIT](../src/Zea.Tweakr/licenses/Velopack.txt) |
-| [Material3.Avalonia](https://github.com/greepar/Material3.Avalonia) | Theme Material Design 3 | [Apache 2.0](../src/Zea.Tweakr/licenses/Material3.Avalonia.txt), [NOTICE](../src/Zea.Tweakr/licenses/Material3.Avalonia.NOTICE.txt) |
+| [Avalonia và Avalonia.Themes.Fluent 12.1.6](https://github.com/AvaloniaUI/Avalonia/tree/12.1.6) | UI và template Fluent chính thức | [MIT](../src/Zea.Tweakr/licenses/Avalonia.txt) |
+| [Google Material 3 v0.192](https://github.com/material-components/material-web/tree/875a8b6b8827de2efdd51fc0c387c90b9954404a/tokens/versions/v0_192) | Token màu, hình dạng, trạng thái và typography đã điều chỉnh cho Avalonia | [Apache 2.0](../src/Zea.Tweakr/licenses/MaterialTokens.txt), [thông báo thay đổi](../src/Zea.Tweakr/licenses/MaterialTokens.NOTICE.txt) |
+| [Roboto Regular và Medium](https://github.com/googlefonts/roboto-2/tree/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted) | Font tĩnh được nhúng, phiên bản 2.001047 | [Apache 2.0](../src/Zea.Tweakr/licenses/Roboto.txt), [thông báo](../src/Zea.Tweakr/licenses/Roboto.NOTICE.txt) |
 
 Bảng liệt kê các thành phần có file license lưu trong source. Các package NuGet khác có giấy phép riêng. Xem [phiên bản dependency](../Directory.Packages.props) và các `.csproj` để tra package đang dùng.
+
+Nguồn, giá trị token và phạm vi tùy biến theme nằm trong [tài liệu theme](theme.md). Hai file Roboto được giữ nguyên từ upstream, có glyph tiếng Việt cho nội dung cài đặt.
 
 ## Nguồn gốc mã nguồn
 

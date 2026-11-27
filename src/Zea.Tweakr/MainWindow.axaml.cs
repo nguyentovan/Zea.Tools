@@ -1,19 +1,28 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace Zea.Tweakr;
 
 public partial class MainWindow : Window
 {
-    internal event Action<FeatureSettings>? SettingsSaved;
+    private bool _displayingSettings;
+
+    internal event Action<FeatureSettings>? SettingsChanged;
+    internal event EventHandler? ExitRequested;
     internal event Action? CheckForUpdatesRequested;
     internal event Action? RestartForUpdateRequested;
 
     public MainWindow()
     {
         InitializeComponent();
+        ExplorerTabOption.IsCheckedChanged += ChangeSettings;
+        SqlFormatOption.IsCheckedChanged += ChangeSettings;
+        SqlLogConvertOption.IsCheckedChanged += ChangeSettings;
+        StartWithWindowsOption.IsCheckedChanged += ChangeSettings;
+        CloseToTrayOption.IsCheckedChanged += ChangeSettings;
         PropertyChanged += (_, change) =>
         {
             if ((change.Property == IsVisibleProperty && !IsVisible)
@@ -26,16 +35,19 @@ public partial class MainWindow : Window
 
     internal void DisplaySettings(FeatureSettings settings)
     {
-        ExplorerTabOption.IsChecked = settings.ExplorerTab;
-        SqlFormatOption.IsChecked = settings.SqlFormat;
-        SqlLogConvertOption.IsChecked = settings.SqlLogConvert;
-        StartWithWindowsOption.IsChecked = settings.StartWithWindows;
-    }
-
-    internal void ShowSettingsSaved()
-    {
-        var notification = new Notification("Đã lưu cài đặt.", string.Empty, NotificationType.Success, TimeSpan.FromSeconds(3));
-        ShowSettingsToast(notification);
+        _displayingSettings = true;
+        try
+        {
+            ExplorerTabOption.IsChecked = settings.ExplorerTab;
+            SqlFormatOption.IsChecked = settings.SqlFormat;
+            SqlLogConvertOption.IsChecked = settings.SqlLogConvert;
+            StartWithWindowsOption.IsChecked = settings.StartWithWindows;
+            CloseToTrayOption.IsChecked = settings.CloseToTray;
+        }
+        finally
+        {
+            _displayingSettings = false;
+        }
     }
 
     internal void ShowSettingsSaveError(string message)
@@ -117,27 +129,35 @@ public partial class MainWindow : Window
         if (args.CloseReason == WindowCloseReason.WindowClosing)
         {
             args.Cancel = true;
-            Hide();
+            if (CloseToTrayOption.IsChecked == true)
+            {
+                Hide();
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(() => ExitRequested?.Invoke(this, EventArgs.Empty));
+            }
         }
 
         base.OnClosing(args);
     }
 
-    private void SaveSettings(object? sender, RoutedEventArgs args)
+    private void ChangeSettings(object? sender, RoutedEventArgs args)
     {
+        if (_displayingSettings)
+        {
+            return;
+        }
+
         var settings = new FeatureSettings
         {
             ExplorerTab = ExplorerTabOption.IsChecked == true,
             SqlFormat = SqlFormatOption.IsChecked == true,
             SqlLogConvert = SqlLogConvertOption.IsChecked == true,
-            StartWithWindows = StartWithWindowsOption.IsChecked == true
+            StartWithWindows = StartWithWindowsOption.IsChecked == true,
+            CloseToTray = CloseToTrayOption.IsChecked == true
         };
-        SettingsSaved?.Invoke(settings);
-    }
-
-    private void HideSettings(object? sender, RoutedEventArgs args)
-    {
-        Hide();
+        SettingsChanged?.Invoke(settings);
     }
 
     private void CheckForUpdates(object? sender, RoutedEventArgs args)

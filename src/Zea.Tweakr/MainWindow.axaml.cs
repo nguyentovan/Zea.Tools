@@ -90,7 +90,7 @@ public partial class MainWindow : Window
 
     internal void DisplayUpdate(AppUpdateStatus status)
     {
-        Title = $"Zea.Tweakr · {status.CurrentVersion}";
+        Title = $"Zea · {status.CurrentVersion}";
         CheckUpdateButton.Content = status.Phase switch
         {
             AppUpdatePhase.Checking => "Đang kiểm tra…",

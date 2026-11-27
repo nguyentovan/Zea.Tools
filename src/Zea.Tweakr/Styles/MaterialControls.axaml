@@ -43,6 +43,12 @@
   <Style Selector="TabControl.settings-navigation">
     <Setter Property="Background" Value="{DynamicResource Md3SurfaceBrush}" />
   </Style>
+  <Style Selector="TabControl.settings-navigation /template/ ItemsPresenter#PART_ItemsPresenter">
+    <Setter Property="Margin" Value="0,0,24,0" />
+  </Style>
+  <Style Selector="TabControl.settings-navigation.sidebar-collapsed /template/ ItemsPresenter#PART_ItemsPresenter">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
   <Style Selector="TabControl.settings-navigation TabItem">
     <Setter Property="Width" Value="144" />
     <Setter Property="MinHeight" Value="48" />
@@ -73,6 +79,27 @@
   <Style Selector="TabControl.settings-navigation TabItem:selected:pointerover /template/ Border#PART_LayoutRoot, TabControl.settings-navigation TabItem:pressed /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="{DynamicResource Md3SurfaceContainerHighestBrush}" />
     <Setter Property="TextElement.Foreground" Value="{DynamicResource Md3OnSurfaceBrush}" />
+  </Style>
+
+  <Style Selector="ToggleButton.menu-toggle">
+    <Setter Property="Width" Value="{StaticResource Md3ButtonHeight}" />
+    <Setter Property="Height" Value="{StaticResource Md3ButtonHeight}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource Md3CornerFull}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Md3OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Style Selector="^ /template/ ContentPresenter#PART_ContentPresenter, ^:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter, ^:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Md3OnSurfaceHoverStateBrush}" />
+    </Style>
+    <Style Selector="^:focus-visible /template/ ContentPresenter#PART_ContentPresenter, ^:pressed /template/ ContentPresenter#PART_ContentPresenter, ^:checked:focus-visible /template/ ContentPresenter#PART_ContentPresenter, ^:checked:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Md3OnSurfaceFocusPressedStateBrush}" />
+    </Style>
   </Style>
 
   <Style Selector="Button.filled, Button.outlined, Button.tonal">

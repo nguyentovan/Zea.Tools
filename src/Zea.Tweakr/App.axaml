@@ -16,7 +16,7 @@
   </Application.Styles>
   <TrayIcon.Icons>
     <TrayIcons>
-      <TrayIcon Icon="/Assets/Zea.Tweakr.ico" ToolTipText="Zea.Tweakr" Clicked="ShowSettings">
+      <TrayIcon Icon="/Assets/Zea.Tweakr.ico" ToolTipText="Zea" Clicked="ShowSettings">
         <TrayIcon.Menu>
           <NativeMenu>
             <NativeMenuItem Header="Thoát" Click="ExitApp" />

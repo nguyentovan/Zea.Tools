@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(TargetFrameworkCommon)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="BackgroundProbe/**/*.cs" />
+    <Compile Include="../../src/Zea.SqlIntegration/Completion/Host/SsmsNativeCompletionLease.cs" Link="SsmsNativeCompletionLease.cs" />
+    <Compile Include="../../src/Zea.SqlIntegration/SqlTrace.cs" Link="SqlTrace.cs" />
+  </ItemGroup>
+</Project>

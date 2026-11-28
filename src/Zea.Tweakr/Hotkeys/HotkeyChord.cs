@@ -18,6 +18,7 @@ internal enum HotkeyCommand
     None,
     FormatSql,
     ConvertLog,
+    RefreshSchema,
     OpenExplorer
 }
 
@@ -30,18 +31,20 @@ internal sealed class HotkeyChord
     internal const int KeyE = 0x45;
     private const int KeyG = 0x47;
     private const int KeyY = 0x59;
+    private const int KeyR = 0x52;
 
     private readonly HashSet<int> suppressedKeys = new HashSet<int>();
     private bool formatEnabled;
     private bool convertEnabled;
     private bool explorerEnabled;
+    private bool completionEnabled;
     private nint editor;
     private long deadline;
     private HotkeyCommand pendingCommand;
     private int commandKey;
 
     internal bool HasSqlSequence => editor != 0;
-    internal bool SqlEnabled => formatEnabled || convertEnabled;
+    internal bool SqlEnabled => formatEnabled || convertEnabled || completionEnabled;
 
     internal bool ShouldHandleKey(int key)
     {
@@ -50,11 +53,12 @@ internal sealed class HotkeyChord
         return shouldHandle;
     }
 
-    internal void SetEnabled(bool formatSql, bool convertLog, bool explorer)
+    internal void SetEnabled(bool formatSql, bool convertLog, bool explorer, bool sqlCompletion = false)
     {
         formatEnabled = formatSql;
         convertEnabled = convertLog;
         explorerEnabled = explorer;
+        completionEnabled = sqlCompletion;
         ResetCommand();
     }
 
@@ -110,6 +114,10 @@ internal sealed class HotkeyChord
             else if (key == KeyY && formatEnabled)
             {
                 pendingCommand = HotkeyCommand.FormatSql;
+            }
+            else if (key == KeyR && completionEnabled)
+            {
+                pendingCommand = HotkeyCommand.RefreshSchema;
             }
 
             if (pendingCommand != HotkeyCommand.None)

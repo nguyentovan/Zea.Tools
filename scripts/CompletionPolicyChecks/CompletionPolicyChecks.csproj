@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Zea.Tweakr/Completion/CompletionWorkPolicy.cs" Link="CompletionWorkPolicy.cs" />
+    <Compile Include="../../src/Zea.Tweakr/Completion/CompletionAcceptGesture.cs" Link="CompletionAcceptGesture.cs" />
+    <Compile Include="../../src/Zea.Tweakr/Hotkeys/HotkeyChord.cs" Link="HotkeyChord.cs" />
+    <ProjectReference Include="../../src/Zea.SqlIntegration/Zea.SqlIntegration.csproj" />
+  </ItemGroup>
+</Project>

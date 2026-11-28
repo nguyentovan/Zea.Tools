@@ -4,10 +4,13 @@
     <TargetFramework>$(TargetFrameworkCommon)$(TargetFrameworkSuffixWindows)</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="System.IO" />
     <PackageReference Include="Avalonia" />
+    <ProjectReference Include="../Zea.SqlFormat/Zea.SqlFormat.csproj" />
   </ItemGroup>
 
 </Project>

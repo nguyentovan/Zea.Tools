@@ -9,8 +9,10 @@ Bộ công cụ hỗ trợ thao tác trên Windows và xử lý SQL. Ứng dụn
 | **Win+E** | Mở File Explorer hoặc thêm tab vào cửa sổ hiện có. |
 | **Ctrl+K, Ctrl+Y** | Định dạng SQL đang chọn trong SSMS hoặc DBeaver. |
 | **Ctrl+K, Ctrl+G** | Chuyển log iBatis đang chọn thành SQL, rồi định dạng nếu tính năng được bật. |
+| **Ctrl+Space** | Mở gợi ý SQL trong SSMS hoặc DBeaver khi Sql Completion được bật. |
+| **Ctrl+K, Ctrl+R** | Lấy schema từ tab SSMS hoặc PostgreSQL trong DBeaver đang kết nối để cập nhật cache gợi ý. |
 
-Mở **Cài đặt** từ biểu tượng khay hệ thống để bật hoặc tắt từng chức năng. Với phím tắt SQL, giữ **Ctrl**, nhấn **K**, rồi nhấn **Y** hoặc **G**.
+Mở **Cài đặt** từ biểu tượng khay hệ thống để bật hoặc tắt từng chức năng. Với phím tắt SQL hai bước, giữ **Ctrl**, nhấn **K**, rồi nhấn **Y**, **G** hoặc **R**. Xem [hướng dẫn Sql Completion](docs/Zea.Tweakr.md#sql-completion) để cập nhật schema và chọn gợi ý.
 
 Các công cụ `Zea.SqlFormat` và `Zea.SqlLogConvert` cũng có thể chạy độc lập qua dòng lệnh. Formatter hỗ trợ T-SQL, PostgreSQL và các dialect khác, không cần kết nối cơ sở dữ liệu.
 

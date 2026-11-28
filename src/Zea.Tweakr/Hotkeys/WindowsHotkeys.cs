@@ -6,6 +6,9 @@ using Zea.SqlIntegration;
 
 namespace Zea.Tweakr;
 
+internal readonly record struct CompletionKeystroke(nint Window, int Key, bool Down,
+    HotkeyModifiers Modifiers, string? Text);
+
 internal sealed class WindowsHotkeys : IDisposable
 {
     private const int LowLevelKeyboardHook = 13;
@@ -20,13 +23,26 @@ internal sealed class WindowsHotkeys : IDisposable
     private readonly Action explorerRequested;
     private readonly Action<uint>? inputObserved;
     private readonly HotkeyChord chord = new HotkeyChord();
+    private readonly HotkeyChord injectedSchemaChord = new();
     private readonly KeyboardHookProc hookProc;
+    private readonly KeyboardHookProc mouseProc;
     private readonly object lifetimeLock = new object();
     private readonly Thread worker;
     private ManualResetEvent? stop = new ManualResetEvent(false);
-    private Features requestedFeatures = new Features(false, false, false);
+    private Features requestedFeatures = new Features(false, false, false, false);
     private Features? appliedFeatures;
     private nint hook;
+    private nint mouseHook;
+    private readonly HashSet<int> completionSuppressed = new();
+    private nint completionWindow;
+    private bool completionEditor;
+    private readonly byte[] completionKeyboardState = new byte[256];
+    private bool completionDeadKey;
+    internal nuint CompletionInputMarker { get; init; }
+    internal Func<CompletionKeystroke, bool>? CompletionInput { get; set; }
+    internal Action<nint>? CompletionPointerInput { get; set; }
+    internal Action? SqlUserInputObserved { get; set; }
+    internal Action<nint>? SchemaRequested { get; set; }
 
     public WindowsHotkeys(Action<nint, bool> sqlRequested, Action explorerRequested, Action<uint>? inputObserved = null)
     {
@@ -34,6 +50,7 @@ internal sealed class WindowsHotkeys : IDisposable
         this.explorerRequested = explorerRequested;
         this.inputObserved = inputObserved;
         hookProc = OnKey;
+        mouseProc = OnPointer;
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         worker = new Thread(() =>
         {
@@ -63,10 +80,10 @@ internal sealed class WindowsHotkeys : IDisposable
         }
     }
 
-    public void SetEnabled(bool formatSql, bool convertLog, bool explorer)
+    public void SetEnabled(bool formatSql, bool convertLog, bool explorer, bool sqlCompletion = false)
     {
         var current = Volatile.Read(ref requestedFeatures);
-        var next = new Features(formatSql, convertLog, explorer);
+        var next = new Features(formatSql, convertLog, explorer, sqlCompletion);
         if (next != current)
         {
             Volatile.Write(ref requestedFeatures, next);
@@ -103,6 +120,9 @@ internal sealed class WindowsHotkeys : IDisposable
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Không thể đăng ký phím tắt Windows.");
             }
+            mouseHook = SetWindowsHookExW(14, mouseProc, module, 0);
+            if (mouseHook == 0)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Không thể theo dõi vị trí nhập gợi ý SQL.");
 
             var stopSignal = stop!;
             var stopHandle = stopSignal.SafeWaitHandle.DangerousGetHandle();
@@ -141,6 +161,11 @@ internal sealed class WindowsHotkeys : IDisposable
         }
         finally
         {
+            if (mouseHook != 0)
+            {
+                UnhookWindowsHookEx(mouseHook);
+                mouseHook = 0;
+            }
             if (hook != 0)
             {
                 UnhookWindowsHookEx(hook);
@@ -155,17 +180,29 @@ internal sealed class WindowsHotkeys : IDisposable
         }
     }
 
-    private bool ShouldHandleKey(int key)
+    private bool ShouldHandleKey(int key, bool injected = false)
     {
         var features = Volatile.Read(ref requestedFeatures);
         if (!ReferenceEquals(appliedFeatures, features))
         {
-            chord.SetEnabled(features.FormatSql, features.ConvertLog, features.Explorer);
+            chord.SetEnabled(features.FormatSql, features.ConvertLog, features.Explorer, features.SqlCompletion);
+            injectedSchemaChord.SetEnabled(false, false, false, features.SqlCompletion);
             appliedFeatures = features;
         }
 
-        var shouldHandle = chord.ShouldHandleKey(key);
+        var shouldHandle = (injected ? injectedSchemaChord : chord).ShouldHandleKey(key);
         return shouldHandle;
+    }
+
+    private nint OnPointer(int code, nint message, nint data)
+    {
+        if (code == 0 && CompletionInputMarker != 0 && Marshal.PtrToStructure<MouseHookInput>(data).ExtraInfo == CompletionInputMarker)
+            return CallNextHookEx(mouseHook, code, message, data);
+        if (code == 0) SqlUserInputObserved?.Invoke();
+        var handler = CompletionPointerInput;
+        if (code == 0 && handler is not null && message is 0x0201 or 0x0204 or 0x0207 or 0x020B)
+            handler(WindowFromPoint(Marshal.PtrToStructure<NativePoint>(data)));
+        return CallNextHookEx(mouseHook, code, message, data);
     }
 
     private nint OnKey(int code, nint message, nint data)
@@ -175,13 +212,49 @@ internal sealed class WindowsHotkeys : IDisposable
             var input = Marshal.PtrToStructure<KeyboardInput>(data);
             inputObserved?.Invoke(input.Time);
             var key = (int)input.VirtualKey;
-            if ((input.Flags & InjectedFlags) == 0 && ShouldHandleKey(key))
+            var keyIsDown = message == KeyDown || message == SystemKeyDown;
+            if (CompletionInputMarker == 0 || input.ExtraInfo != CompletionInputMarker)
+            {
+                SqlUserInputObserved?.Invoke();
+                if (completionSuppressed.Contains(key))
+                {
+                    if (!keyIsDown)
+                    {
+                        completionSuppressed.Remove(key);
+                        if (key is 0x09 or 0x0D)
+                            CompletionInput?.Invoke(new CompletionKeystroke(GetForegroundWindow(), key, false,
+                                ReadModifiers(key, false), null));
+                        return 1;
+                    }
+                    if (key is 0x09 or 0x0D) return 1;
+                }
+                var completionHandler = CompletionInput;
+                if (completionHandler is not null)
+                {
+                    var foreground = GetForegroundWindow();
+                    if (completionWindow != foreground)
+                    {
+                        completionWindow = foreground;
+                        completionEditor = IsSqlEditor(foreground);
+                    }
+                    var modifiers = ReadModifiers(key, keyIsDown);
+                    var text = keyIsDown && completionEditor ? ReadCompletionText(input, modifiers, foreground) : null;
+                    if (completionEditor && completionHandler(new CompletionKeystroke(foreground, key, keyIsDown, modifiers, text)))
+                    {
+                        if (keyIsDown) completionSuppressed.Add(key);
+                        return 1;
+                    }
+                }
+            }
+            var injected = (input.Flags & InjectedFlags) != 0;
+            var activeChord = injected ? injectedSchemaChord : chord;
+            if ((CompletionInputMarker == 0 || input.ExtraInfo != CompletionInputMarker) && ShouldHandleKey(key, injected))
             {
                 var isDown = message == KeyDown || message == SystemKeyDown;
                 var modifiers = ReadModifiers(key, isDown);
-                var isPrefix = isDown && key == HotkeyChord.KeyK && modifiers == HotkeyModifiers.Control && chord.SqlEnabled;
+                var isPrefix = isDown && key == HotkeyChord.KeyK && modifiers == HotkeyModifiers.Control && activeChord.SqlEnabled;
                 nint foreground = 0;
-                if (chord.HasSqlSequence || isPrefix)
+                if (activeChord.HasSqlSequence || isPrefix)
                 {
                     foreground = GetForegroundWindow();
                 }
@@ -192,7 +265,7 @@ internal sealed class WindowsHotkeys : IDisposable
                     SqlTrace.Log($"hotkey.prefix supportedEditor={isSqlEditor}");
                 }
 
-                var result = chord.Handle(key, isDown, modifiers, foreground, isSqlEditor, Environment.TickCount64);
+                var result = activeChord.Handle(key, isDown, modifiers, foreground, isSqlEditor, Environment.TickCount64);
                 if (result.MaskWindowsKey)
                 {
                     // Windows should see a chord so it does not open Start upon Win key-up.
@@ -213,6 +286,39 @@ internal sealed class WindowsHotkeys : IDisposable
         return next;
     }
 
+    private string? ReadCompletionText(KeyboardInput input, HotkeyModifiers modifiers, nint window)
+    {
+        if (modifiers is not (HotkeyModifiers.None or HotkeyModifiers.Shift)) return null;
+        if (input.VirtualKey == 0xE7)
+        {
+            var character = (char)input.ScanCode;
+            return char.IsSurrogate(character) || char.IsControl(character) ? null : character.ToString();
+        }
+        if (input.VirtualKey is < 0x20 or >= 256 || !GetKeyboardState(completionKeyboardState)) return null;
+        var thread = GetWindowThreadProcessId(window, out _);
+        var layout = GetKeyboardLayout(thread);
+        // IME composition and dead keys need authoritative editor text, not a key prediction.
+        if (((long)layout & 0xF0000000L) == 0xE0000000L) return null;
+        completionKeyboardState[0x10] = modifiers == HotkeyModifiers.Shift ? (byte)0x80 : (byte)0;
+        completionKeyboardState[0x11] = 0;
+        completionKeyboardState[0x12] = 0;
+        completionKeyboardState[0x14] = (byte)(GetKeyState(0x14) & 1);
+        completionKeyboardState[input.VirtualKey] |= 0x80;
+        var text = new StringBuilder(8);
+        var count = ToUnicodeEx(input.VirtualKey, input.ScanCode, completionKeyboardState, text, text.Capacity, 4, layout);
+        if (count < 0)
+        {
+            completionDeadKey = true;
+            return null;
+        }
+        if (completionDeadKey)
+        {
+            completionDeadKey = false;
+            return null;
+        }
+        return count == 1 && !char.IsSurrogate(text[0]) && !char.IsControl(text[0]) ? text.ToString() : null;
+    }
+
     private void Dispatch(HotkeyResult result)
     {
         try
@@ -226,6 +332,10 @@ internal sealed class WindowsHotkeys : IDisposable
                 case HotkeyCommand.FormatSql:
                     SqlTrace.Log("hotkey.dispatch command=format");
                     sqlRequested(result.Editor, false);
+                    break;
+                case HotkeyCommand.RefreshSchema:
+                    SqlTrace.Log("hotkey.dispatch command=refreshSchema");
+                    SchemaRequested?.Invoke(result.Editor);
                     break;
                 case HotkeyCommand.OpenExplorer:
                     explorerRequested();
@@ -309,7 +419,7 @@ internal sealed class WindowsHotkeys : IDisposable
         }
     }
 
-    private sealed record Features(bool FormatSql, bool ConvertLog, bool Explorer);
+    private sealed record Features(bool FormatSql, bool ConvertLog, bool Explorer, bool SqlCompletion);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeMessage
@@ -333,6 +443,12 @@ internal sealed class WindowsHotkeys : IDisposable
         public uint Time;
         public nuint ExtraInfo;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseHookInput { public NativePoint Point; public uint Data, Flags, Time; public nuint ExtraInfo; }
 
     private delegate nint KeyboardHookProc(int code, nint message, nint data);
 
@@ -365,9 +481,18 @@ internal sealed class WindowsHotkeys : IDisposable
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")]
+    private static extern nint WindowFromPoint(NativePoint point);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] private static extern short GetKeyState(int key);
+    [DllImport("user32.dll")] private static extern nint GetKeyboardLayout(uint thread);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetKeyboardState([Out] byte[] state);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int ToUnicodeEx(uint key, uint scan, byte[] state, StringBuilder text, int capacity, uint flags, nint layout);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint window, out uint processId);

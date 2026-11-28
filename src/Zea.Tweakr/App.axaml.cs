@@ -8,6 +8,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Zea.Explorer;
 using Zea.SqlIntegration;
+using Zea.SqlIntegration.Completion;
 
 namespace Zea.Tweakr;
 
@@ -19,7 +20,9 @@ public partial class App : Application
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainWindow? _window;
     private BackgroundToastWindow? _backgroundToast;
+    private SqlSchemaRefreshWindow? _schemaRefreshWindow;
     private WindowsHotkeys? _hotkeys;
+    private SqlCompletionController? _completion;
     private FeatureSettings _settings = new();
     private readonly StartupRegistration _startup = new();
     private Task _sqlOperation = Task.CompletedTask;
@@ -156,7 +159,8 @@ public partial class App : Application
             var message = exception.Message;
             try
             {
-                _hotkeys?.SetEnabled(previous.SqlFormat, previous.SqlLogConvert, previous.ExplorerTab);
+                _hotkeys?.SetEnabled(previous.SqlFormat, previous.SqlLogConvert, previous.ExplorerTab, previous.SqlCompletion);
+                _completion?.Configure(previous);
                 _explorer.SetEnabled(previous.ExplorerTab);
             }
             catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException
@@ -187,8 +191,17 @@ public partial class App : Application
 
     private void ApplySettings(FeatureSettings settings)
     {
-        _hotkeys ??= new WindowsHotkeys(QueueSql, QueueExplorer, _explorer.RecordInput);
-        _hotkeys.SetEnabled(settings.SqlFormat, settings.SqlLogConvert, settings.ExplorerTab);
+        _hotkeys ??= new WindowsHotkeys(QueueSql, QueueExplorer, _explorer.RecordInput)
+        {
+            CompletionInputMarker = Zea.SqlIntegration.Completion.SqlCompletionHost.CompletionInputMarker
+        };
+        _completion ??= new SqlCompletionController();
+        _completion.Configure(settings);
+        _hotkeys.CompletionInput = _completion.HandleInput;
+        _hotkeys.CompletionPointerInput = _completion.HandlePointerInput;
+        _hotkeys.SqlUserInputObserved = _completion.ObserveUserInput;
+        _hotkeys.SchemaRequested = QueueSchema;
+        _hotkeys.SetEnabled(settings.SqlFormat, settings.SqlLogConvert, settings.ExplorerTab, settings.SqlCompletion);
         _explorer.SetEnabled(settings.ExplorerTab);
         _settings = settings;
         SqlTrace.Log($"settings.applied format={settings.SqlFormat} convertLog={settings.SqlLogConvert}");
@@ -199,8 +212,9 @@ public partial class App : Application
         Dispatcher.UIThread.Post(() =>
         {
             var enabled = convertLog && _settings.SqlLogConvert || !convertLog && _settings.SqlFormat;
-            if (!_exiting && enabled && _sqlOperation.IsCompleted)
+            if (!_exiting && enabled && _sqlOperation.IsCompleted && _completion?.IsCommitting != true)
             {
+                _completion?.Dismiss();
                 _sqlOperation = RunSql(editor, convertLog);
             }
             else
@@ -221,8 +235,81 @@ public partial class App : Application
         });
     }
 
+    private void QueueSchema(nint editor)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_exiting && _settings.SqlCompletion && _sqlOperation.IsCompleted && _completion?.IsCommitting == false)
+                _sqlOperation = RunSchemaRefresh(editor);
+        });
+    }
+
+    private async Task RunSchemaRefresh(nint editor)
+    {
+        var completion = _completion!;
+        var window = new SqlSchemaRefreshWindow(editor);
+        _schemaRefreshWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_schemaRefreshWindow, window)) _schemaRefreshWindow = null;
+        };
+        string? message = null;
+        var notificationType = NotificationType.Warning;
+        try
+        {
+            completion.SetCommandBusy(true);
+            window.Show();
+            var progress = new UIProgress<SqlCatalogRefreshStage>(stage =>
+            {
+                if (!_exiting && ReferenceEquals(_schemaRefreshWindow, window)) window.SetStage(stage);
+            });
+            var outcome = await completion.RefreshSchemaAsync(editor, _shutdown.Token, progress);
+            if (outcome is SqlCatalogRefreshOutcome.Saved saved)
+            {
+                message = $"Đã cập nhật schema {saved.Catalog.Identity.Database}. {saved.Catalog.Snapshot.Relations.Count} bảng và view.";
+                notificationType = NotificationType.Success;
+            }
+            else if (outcome is SqlCatalogRefreshOutcome.Unavailable failure)
+                message = SchemaFailureMessage(failure.Reason);
+        }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            SqlTrace.Log($"completion.schema.failed type={error.GetType().Name}");
+            message = "Không thể cập nhật schema. Cache trước vẫn được giữ.";
+            notificationType = NotificationType.Error;
+        }
+        finally
+        {
+            if (ReferenceEquals(_schemaRefreshWindow, window))
+            {
+                _schemaRefreshWindow = null;
+                window.Close();
+            }
+            completion.SetCommandBusy(false);
+        }
+        if (!_exiting && message is not null) ShowBackgroundToast(message, notificationType);
+    }
+
+    private static string SchemaFailureMessage(SqlCatalogCaptureFailure reason) => reason switch
+    {
+        SqlCatalogCaptureFailure.UnsupportedEditor or SqlCatalogCaptureFailure.UnsupportedTransport =>
+            "Chỉ hỗ trợ cập nhật schema từ tab SSMS hoặc PostgreSQL trong DBeaver đang kết nối.",
+        SqlCatalogCaptureFailure.ClipboardUnavailable =>
+            "Không thể chuẩn bị clipboard an toàn để cập nhật schema. Hãy sao chép văn bản thường rồi thử lại. Cache trước vẫn được giữ.",
+        SqlCatalogCaptureFailure.CleanupIncomplete =>
+            "Đã dừng cập nhật schema. Kiểm tra tab truy vấn tạm của Zea còn mở. Cache trước vẫn được giữ.",
+        SqlCatalogCaptureFailure.StaleContext or SqlCatalogCaptureFailure.InheritedContextMismatch =>
+            "Ngữ cảnh kết nối đã thay đổi. Giữ tab truy vấn hiện tại rồi nhấn Ctrl+K,R để thử lại.",
+        SqlCatalogCaptureFailure.CatalogTooLarge => "Schema vượt giới hạn đọc. Cache trước vẫn được giữ.",
+        SqlCatalogCaptureFailure.PersistenceFailed => "Không thể lưu file schema. Cache trước vẫn được giữ.",
+        SqlCatalogCaptureFailure.TimedOut => "Đọc schema quá thời gian chờ. Cache trước vẫn được giữ.",
+        _ => "Không đọc được schema đầy đủ. Cache trước vẫn được giữ."
+    };
+
     private async Task RunSql(nint editor, bool convertLog)
     {
+        _completion?.SetCommandBusy(true);
         SqlTrace.Log($"request.start convertLog={convertLog} formatEnabled={_settings.SqlFormat}");
         try
         {
@@ -236,6 +323,10 @@ public partial class App : Application
         {
             SqlTrace.Log($"request.failed type={exception.GetType().Name} hresult=0x{exception.HResult:X8}");
             ShowBackgroundToast(exception.Message, NotificationType.Error);
+        }
+        finally
+        {
+            _completion?.SetCommandBusy(false);
         }
     }
 
@@ -384,8 +475,11 @@ public partial class App : Application
     private async Task StopOperations()
     {
         _exiting = true;
+        CloseSchemaRefreshWindow();
         _backgroundToast?.Close();
         _shutdown.Cancel();
+        if (_completion is not null) await _completion.StopAsync();
+        _completion = null;
         _hotkeys?.Dispose();
         _hotkeys = null;
         _explorer.SetEnabled(false);
@@ -395,8 +489,10 @@ public partial class App : Application
     private void ReleaseResources(object? sender, ControlledApplicationLifetimeExitEventArgs args)
     {
         _exiting = true;
+        CloseSchemaRefreshWindow();
         _backgroundToast?.Close();
         _shutdown.Cancel();
+        _completion?.Dispose();
         _hotkeys?.Dispose();
         _explorer.Dispose();
         _shutdown.Dispose();
@@ -405,5 +501,17 @@ public partial class App : Application
         SqlTrace.Complete();
         ExplorerTrace.Log("app.exit");
         ExplorerTrace.Complete();
+    }
+
+    private void CloseSchemaRefreshWindow()
+    {
+        var window = _schemaRefreshWindow;
+        _schemaRefreshWindow = null;
+        window?.Close();
+    }
+
+    private sealed class UIProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => Dispatcher.UIThread.Post(() => report(value));
     }
 }

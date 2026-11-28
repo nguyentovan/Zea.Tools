@@ -21,6 +21,7 @@ public partial class MainWindow : Window
         ExplorerTabOption.IsCheckedChanged += ChangeSettings;
         SqlFormatOption.IsCheckedChanged += ChangeSettings;
         SqlLogConvertOption.IsCheckedChanged += ChangeSettings;
+        SqlCompletionOption.IsCheckedChanged += ChangeSettings;
         StartWithWindowsOption.IsCheckedChanged += ChangeSettings;
         CloseToTrayOption.IsCheckedChanged += ChangeSettings;
         PropertyChanged += (_, change) =>
@@ -41,6 +42,7 @@ public partial class MainWindow : Window
             ExplorerTabOption.IsChecked = settings.ExplorerTab;
             SqlFormatOption.IsChecked = settings.SqlFormat;
             SqlLogConvertOption.IsChecked = settings.SqlLogConvert;
+            SqlCompletionOption.IsChecked = settings.SqlCompletion;
             StartWithWindowsOption.IsChecked = settings.StartWithWindows;
             CloseToTrayOption.IsChecked = settings.CloseToTray;
         }
@@ -154,6 +156,7 @@ public partial class MainWindow : Window
             ExplorerTab = ExplorerTabOption.IsChecked == true,
             SqlFormat = SqlFormatOption.IsChecked == true,
             SqlLogConvert = SqlLogConvertOption.IsChecked == true,
+            SqlCompletion = SqlCompletionOption.IsChecked == true,
             StartWithWindows = StartWithWindowsOption.IsChecked == true,
             CloseToTray = CloseToTrayOption.IsChecked == true
         };

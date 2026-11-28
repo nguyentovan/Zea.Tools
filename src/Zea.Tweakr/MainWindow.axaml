@@ -44,6 +44,9 @@
                   <CheckBox x:Name="SqlLogConvertOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
                     <TextBlock Text="Chuyển log thành SQL · Ctrl+K, Ctrl+G" TextWrapping="Wrap" />
                   </CheckBox>
+                  <CheckBox x:Name="SqlCompletionOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                    <TextBlock Text="Sql Completion" TextWrapping="Wrap" />
+                  </CheckBox>
                 </StackPanel>
               </Border>
             </StackPanel>

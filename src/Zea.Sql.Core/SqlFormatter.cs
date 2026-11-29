@@ -7,7 +7,7 @@ using Zea.SqlFormat.Parsing;
 
 namespace Zea.SqlFormat;
 
-internal static class SqlFormatter
+public static class SqlFormatter
 {
     public static string FormatSql(string sql, string dialect)
     {

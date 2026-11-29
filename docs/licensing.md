@@ -1,18 +1,18 @@
 # Giấy phép
 
-`Zea.SqlFormat` được cấp phép theo [GNU Affero General Public License v3.0](../LICENSE). Formatter sử dụng mã Right Way SQL Formatter, dựa trên Poor Man's T-SQL Formatter của Tao Klerks.
+`Zea.Sql.Core` và CLI `Zea.SqlFormat` được cấp phép theo [GNU Affero General Public License v3.0](../LICENSE). Formatter sử dụng mã Right Way SQL Formatter, dựa trên Poor Man's T-SQL Formatter của Tao Klerks.
 
-Phạm vi cấp phép trên áp dụng cho `Zea.SqlFormat`. Các project khác chưa có tuyên bố cấp phép riêng cho mã tự viết. Giấy phép của thành phần bên thứ ba được giữ theo upstream.
+Phạm vi cấp phép trên áp dụng cho `Zea.Sql.Core` và `Zea.SqlFormat`. Các project khác chưa có tuyên bố cấp phép riêng cho mã tự viết. Giấy phép của thành phần bên thứ ba được giữ theo upstream.
 
 ## Thành phần bên thứ ba
 
 | Thành phần | Sử dụng | Giấy phép |
 | --- | --- | --- |
-| [Right Way SQL Formatter](https://github.com/BadMonkeySoftware/right-way-sql-formatter) | Renderer, tokenizer và parser T-SQL | [AGPL v3](../src/Zea.SqlFormat/Formatters/RightWay/LICENSE.txt) |
-| [DBeaver](https://github.com/dbeaver/dbeaver) | Grammar SQL | [Apache 2.0](../src/Zea.SqlFormat/Parsing/LICENSE.DBeaver.txt) |
-| [ANTLR](https://github.com/antlr/antlr4) | Runtime và lexer, parser sinh tự động | [BSD 3-Clause](../src/Zea.SqlFormat/Parsing/LICENSE.Antlr.txt) |
-| [SQLFluff](https://github.com/sqlfluff/sqlfluff/tree/4.5.0) | Grammar SELECT, JOIN và WITH port sang C# | [MIT](../src/Zea.SqlFormat/licenses/SQLFluff.txt) |
-| [Microsoft ScriptDom](https://github.com/microsoft/SqlScriptDOM) | Phân tích T-SQL | [MIT](../src/Zea.SqlFormat/licenses/ScriptDom.txt) |
+| [Right Way SQL Formatter](https://github.com/BadMonkeySoftware/right-way-sql-formatter) | Renderer, tokenizer và parser T-SQL | [AGPL v3](../src/Zea.Sql.Core/Formatters/RightWay/LICENSE.txt) |
+| [DBeaver](https://github.com/dbeaver/dbeaver) | Grammar SQL | [Apache 2.0](../src/Zea.Sql.Core/Parsing/LICENSE.DBeaver.txt) |
+| [ANTLR](https://github.com/antlr/antlr4) | Runtime và lexer, parser sinh tự động | [BSD 3-Clause](../src/Zea.Sql.Core/Parsing/LICENSE.Antlr.txt) |
+| [SQLFluff](https://github.com/sqlfluff/sqlfluff/tree/4.5.0) | Grammar SELECT, JOIN và WITH port sang C# | [MIT](../src/Zea.Sql.Core/licenses/SQLFluff.txt) |
+| [Microsoft ScriptDom](https://github.com/microsoft/SqlScriptDOM) | Phân tích T-SQL | [MIT](../src/Zea.Sql.Core/licenses/ScriptDom.txt) |
 | [Velopack](https://github.com/velopack/velopack) | Đóng gói portable và cập nhật ứng dụng | [MIT](../src/Zea.Tweakr/licenses/Velopack.txt) |
 | [Avalonia và Avalonia.Themes.Fluent 12.1.6](https://github.com/AvaloniaUI/Avalonia/tree/12.1.6) | UI và template Fluent chính thức | [MIT](../src/Zea.Tweakr/licenses/Avalonia.txt) |
 | [Google Material 3 v0.192](https://github.com/material-components/material-web/tree/875a8b6b8827de2efdd51fc0c387c90b9954404a/tokens/versions/v0_192) | Token màu, hình dạng, trạng thái và typography đã điều chỉnh cho Avalonia | [Apache 2.0](../src/Zea.Tweakr/licenses/MaterialTokens.txt), [thông báo thay đổi](../src/Zea.Tweakr/licenses/MaterialTokens.NOTICE.txt) |

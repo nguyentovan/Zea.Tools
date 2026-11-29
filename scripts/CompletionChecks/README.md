@@ -44,4 +44,4 @@ var item = batch.Items.Single(i => i.Kind == CompletionKind.Column);
 var sql = request.Text[..item.Edit.Span.Start] + item.Edit.NewText + request.Text[item.Edit.Span.End..];
 ```
 
-The result is `SELECT c.Name FROM dbo.Customer c`. The caret and edit span use original-document UTF-16 offsets. A host must compare `ExpectedText` and the captured document before applying the edit. [PORTING.md](../../src/Zea.SqlFormat/Completion/PORTING.md) records the source mapping and parity gaps.
+The result is `SELECT c.Name FROM dbo.Customer c`. The caret and edit span use original-document UTF-16 offsets. A host must compare `ExpectedText` and the captured document before applying the edit. [PORTING.md](../../src/Zea.Sql.Core/Completion/PORTING.md) records the source mapping and parity gaps.

@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Zea.SqlFormat/Zea.SqlFormat.csproj" />
+    <ProjectReference Include="../../src/Zea.Sql.Core/Zea.Sql.Core.csproj" />
   </ItemGroup>
 </Project>

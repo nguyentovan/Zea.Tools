@@ -985,7 +985,7 @@ Dùng Release cho deterministic checks. Debug SqlTrace có thể ghi log vào Lo
 Chỉ tạo thư mục evidence trong workspace hoặc profile thử nghiệm được cho phép.
 
 Đọc [SQL tools](sql-tools.md), [desktop behavior](Zea.Tweakr.md), [releases](releases.md) và [licensing](licensing.md).
-Đọc [formatter routing](../src/Zea.SqlFormat/SqlFormatter.cs), [completion port](../src/Zea.SqlFormat/Completion/PORTING.md) và [schema persistence](../src/Zea.SqlIntegration/Completion/Catalog/SqlEditorCatalogs.cs).
+Đọc [formatter routing](../src/Zea.Sql.Core/SqlFormatter.cs), [completion port](../src/Zea.Sql.Core/Completion/PORTING.md) và [schema persistence](../src/Zea.SqlIntegration/Completion/Catalog/SqlEditorCatalogs.cs).
 Sau R02, cập nhật links source bị di chuyển cùng PR.
 Đọc [MainWindow](../src/Zea.Tweakr/MainWindow.axaml.cs), [application lifecycle](../src/Zea.Tweakr/App.axaml.cs) và [updater service](../src/Zea.Tweakr/AppUpdater.cs).
 

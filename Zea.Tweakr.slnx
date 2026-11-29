@@ -5,6 +5,7 @@
     <File Path="NuGet.Config" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Zea.Sql.Core/Zea.Sql.Core.csproj" />
     <Project Path="src/Zea.SqlFormat/Zea.SqlFormat.csproj" />
     <Project Path="src/Zea.SqlLogConvert/Zea.SqlLogConvert.csproj" />
     <Project Path="src/Zea.Explorer/Zea.Explorer.csproj" />

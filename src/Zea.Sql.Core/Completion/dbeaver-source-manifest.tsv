@@ -8,7 +8,7 @@ D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/or
 D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/model/select/SQLQueryRowsCorrelatedSourceModel.java	8A70933D115207629690FD5F619D9605C43A5B9335BAB429E0E60254F02C2FD9
 D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/model/select/SQLQueryRowsCteModel.java	51D99C51A8B9E9503D403E83DEBE26C410632C646B7C7A500A4752EDB98B9EDA
 D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.lsm/src/org/jkiss/dbeaver/model/stm/LSMInspections.java	E60F548D0E57AC7E70AF84F8FF3F1501C8B20CD42CFC0F72423B5B5BA59FA2BE
-D:/Documents/WORKSPACE/Zea.Tools	src/Zea.SqlFormat/Parsing/SQLStandardLexer.g4	29005134F93CCDD3C1E24308ECD1EE9BEBD850C77F5D39E041B31DC655E1B02C
+D:/Documents/WORKSPACE/Zea.Tools	src/Zea.Sql.Core/Parsing/SQLStandardLexer.g4	29005134F93CCDD3C1E24308ECD1EE9BEBD850C77F5D39E041B31DC655E1B02C
 D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/text/TextUtils.java	E9094CF5F49625112176B111DCD6368266216CF6E52BCC41A2FEF78A96D18923
 D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/completion/SQLCompletionProposalComparator.java	ED653E1673A2CDB90A60877525A94D31882869CAA93137C19E1145867AAEB32D
 D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.ext.postgresql/src/org/jkiss/dbeaver/ext/postgresql/model/PostgreDialect.java	14347E2391486E0D3C77239E62D1BE1F9075BD3C1757C7CD48424811849DF39E

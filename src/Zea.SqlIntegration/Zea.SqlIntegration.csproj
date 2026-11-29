@@ -10,7 +10,7 @@
   <ItemGroup>
     <Using Include="System.IO" />
     <PackageReference Include="Avalonia" />
-    <ProjectReference Include="../Zea.SqlFormat/Zea.SqlFormat.csproj" />
+    <ProjectReference Include="../Zea.Sql.Core/Zea.Sql.Core.csproj" />
   </ItemGroup>
 
 </Project>

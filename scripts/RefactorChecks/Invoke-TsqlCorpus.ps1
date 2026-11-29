@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $directory = Join-Path $root 'tests/Zea.SqlFormat/tsql'
-& dotnet run -c Release --file (Join-Path $directory 'RunTsqlFormatCorpus.cs') -p:NuGetAudit=false -- $FormatterPath --parallelism 1 --report $ReportPath
+& dotnet run -c Release --file (Join-Path $directory 'RunTsqlFormatCorpus.cs') -p:NuGetAudit=false -- $FormatterPath --report $ReportPath
 if ($LASTEXITCODE -ne 0) { throw "T-SQL corpus failed. See $ReportPath." }
 $report = Get-Content -LiteralPath $ReportPath -Raw | ConvertFrom-Json
 $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)

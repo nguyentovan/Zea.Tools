@@ -1,3 +1,4 @@
+using Zea.SqlFormat;
 using Zea.SqlFormat.Completion;
 
 if (args.Length > 0)
@@ -14,15 +15,20 @@ if (args.Length > 0)
 }
 
 var checks = 0;
-var formatter = typeof(CompletionGrammarInspector).Assembly.GetType("Zea.SqlFormat.SqlFormatter")!
-    .GetMethod("FormatSql", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!;
 var formattingSamples = new Dictionary<string, string>
 {
     ["tsql"] = "select p.Id,p.Name from dbo.Person p where p.Id=1 order by p.Name",
     ["postgres"] = "select p.id,p.name from public.person p where p.id=1 order by p.name"
 };
-string Format(string sql, string dialect) => (string)formatter.Invoke(null, [sql, dialect])!;
-var formattedBefore = formattingSamples.ToDictionary(p => p.Key, p => Format(p.Value, p.Key));
+var formattedBefore = formattingSamples.ToDictionary(p => p.Key, p => SqlFormatter.FormatSql(p.Value, p.Key));
+Check("public API formats T-SQL", SqlFormatter.FormatSql("select 1,2", "tsql") == $"SELECT 1{Environment.NewLine}    ,2{Environment.NewLine}");
+Check("public API formats PostgreSQL", SqlFormatter.FormatSql("select 1,2;", "postgres") == "select 1\n    ,2;");
+Check("public API preserves T-SQL tokens", SqlFormatter.FormatPreservingTokens("SELECT N'Hoàng; -- O''Brien'", "tsql", validate: true, requireRightWay: false) == "SELECT N'Hoàng; -- O''Brien'");
+Check("public API preserves PostgreSQL tokens", SqlFormatter.FormatPreservingTokens("SELECT r.from, r.select, r.where FROM r;", "postgres", validate: true, requireRightWay: false) == "SELECT r.from\n    ,r.select\n    ,r.where\nFROM r;");
+Throws<UnsupportedSqlDialectException>("public API rejects an unsupported dialect", () => SqlFormatter.FormatSql("select 1", "mysql"), "Unsupported SQL dialect: mysql");
+Throws<UnsupportedSqlDialectException>("preserved-token API rejects an unsupported dialect", () => SqlFormatter.FormatPreservingTokens("select 1", "mysql", validate: true, requireRightWay: false), "Unsupported SQL dialect: mysql");
+Throws<FormatException>("public API reports a lexical diagnostic", () => SqlFormatter.FormatSql("do $tag$BEGIN END;", "postgres"), "Unterminated dollar-quoted string.");
+Throws<FormatException>("preserved-token API reports a lexical diagnostic", () => SqlFormatter.FormatPreservingTokens("select 1 /* outer /* inner */", "postgres", validate: true, requireRightWay: false), "Unterminated block comment.");
 foreach (var dialect in new[] { "tsql", "postgres" })
 {
     Exact("ORDER requires only BY", "SELECT * FROM person ORDER |", ["BY"], dialect);
@@ -111,7 +117,7 @@ Parallel.For(0, 32, index =>
 Check("concurrent dialect requests do not share caller state", concurrentErrors.IsEmpty);
 foreach (var sample in formattingSamples)
     Check($"{sample.Key} formatter output is unchanged after inspection", formattedBefore[sample.Key].Length > 0 &&
-        formattedBefore[sample.Key] == Format(sample.Value, sample.Key));
+        formattedBefore[sample.Key] == SqlFormatter.FormatSql(sample.Value, sample.Key));
 Console.WriteLine($"Passed {checks} grammar inspection checks.");
 
 CompletionGrammarInspection Inspect(string marked, string dialect)
@@ -146,9 +152,15 @@ void Check(string name, bool passed)
     checks++;
 }
 
-void Throws<T>(string name, Action action) where T : Exception
+void Throws<T>(string name, Action action, string? diagnostic = null) where T : Exception
 {
     try { action(); }
-    catch (T) { checks++; return; }
+    catch (T error)
+    {
+        if (diagnostic != null && !error.Message.Contains(diagnostic, StringComparison.Ordinal))
+            throw new InvalidOperationException($"{name}: {error.Message}");
+        checks++;
+        return;
+    }
     throw new InvalidOperationException(name);
 }

@@ -79,13 +79,15 @@ Formatter, completion và schema hỗ trợ T-SQL và PostgreSQL. Schema giữ c
 
 ## Phát triển formatter
 
-PostgreSQL dùng formatter riêng trong `src/Zea.SqlFormat/Postgres`, giữ nguyên token và chỉ sửa khoảng trắng được phép. Nếu không xác định được ranh giới chuỗi do thiếu thông tin cấu hình session, formatter giữ nguyên input.
+`src/Zea.Sql.Core` chứa formatter, parser và completion dùng chung. CLI `src/Zea.SqlFormat` và editor integration tham chiếu thư viện này.
 
-T-SQL dùng lexer ANTLR của DBeaver, grammar SELECT port từ SQLFluff và grammar DBeaver đầy đủ. Các parser tạo cùng mô hình segment để áp dụng layout Right Way. `src/Zea.SqlFormat/Dialects` tập trung tên chuẩn, tên thay thế và khả năng hỗ trợ từng thao tác.
+PostgreSQL dùng formatter riêng trong `src/Zea.Sql.Core/Postgres`, giữ nguyên token và chỉ sửa khoảng trắng được phép. Nếu không xác định được ranh giới chuỗi do thiếu thông tin cấu hình session, formatter giữ nguyên input.
+
+T-SQL dùng lexer ANTLR của DBeaver, grammar SELECT port từ SQLFluff và grammar DBeaver đầy đủ. Các parser tạo cùng mô hình segment để áp dụng layout Right Way. `src/Zea.Sql.Core/Dialects` tập trung tên chuẩn, tên thay thế và khả năng hỗ trợ từng thao tác.
 
 ### Cập nhật grammar
 
-Source có sẵn lexer và parser C# được sinh tự động. Sau khi sửa grammar, chạy ANTLR 4.13.1 từ thư mục `src/Zea.SqlFormat/Parsing` và cập nhật metadata T-SQL.
+Source có sẵn lexer và parser C# được sinh tự động. Sau khi sửa grammar, chạy ANTLR 4.13.1 từ thư mục `src/Zea.Sql.Core/Parsing` và cập nhật metadata T-SQL.
 
 ```powershell
 java -jar 'C:/path/to/antlr-4.13.1-complete.jar' -Dlanguage=CSharp -package Zea.SqlFormat.Parsing -no-listener -o Generated SQLStandardLexer.g4 SQLStandardParser.g4

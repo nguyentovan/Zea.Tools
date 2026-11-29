@@ -1,6 +1,6 @@
 namespace Zea.SqlFormat;
 
-internal sealed class UnsupportedSqlDialectException(string message) : Exception(message);
+public sealed class UnsupportedSqlDialectException(string message) : Exception(message);
 
 internal sealed record SqlSegment(
     string Kind,

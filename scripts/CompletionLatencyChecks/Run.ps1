@@ -55,7 +55,7 @@ function Get-LatencyMachine {
 }
 
 function Get-LatencySources {
-    $latencyFiles = @(& git -C $latencyRoot ls-files --cached --others --exclude-standard -- src/Zea.SqlFormat scripts/CompletionLatencyChecks scripts/SqlFormatChecks Directory.Build.props Directory.Build.local.props Directory.Packages.props NuGet.Config global.json)
+    $latencyFiles = @(& git -C $latencyRoot ls-files --cached --others --exclude-standard -- src/Zea.Sql.Core src/Zea.SqlFormat scripts/CompletionLatencyChecks scripts/SqlFormatChecks Directory.Build.props Directory.Build.local.props Directory.Packages.props NuGet.Config global.json)
     if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate measured build inputs.' }
     if (Test-Path -LiteralPath (Join-Path $latencyRoot 'Directory.Build.local.props') -PathType Leaf) { $latencyFiles += 'Directory.Build.local.props' }
     return @($latencyFiles | Sort-Object -Unique | Where-Object {

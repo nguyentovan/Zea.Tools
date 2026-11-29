@@ -72,7 +72,7 @@ function Invoke-SqlTool([string] $Name, [string[]] $Arguments, [string] $InputTe
 
 foreach ($name in @(
     'Zea.Tweakr.exe', 'Zea.Tweakr.dll', 'Zea.Tweakr.runtimeconfig.json', 'Zea.Tweakr.deps.json',
-    'Zea.SqlFormat.exe', 'Zea.SqlFormat.dll', 'Zea.SqlFormat.runtimeconfig.json', 'Zea.SqlFormat.deps.json',
+    'Zea.SqlFormat.exe', 'Zea.SqlFormat.dll', 'Zea.SqlFormat.runtimeconfig.json', 'Zea.SqlFormat.deps.json', 'Zea.Sql.Core.dll',
     'Zea.SqlLogConvert.exe', 'Zea.SqlLogConvert.dll', 'Zea.SqlLogConvert.runtimeconfig.json', 'Zea.SqlLogConvert.deps.json',
     'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'Velopack.dll', 'Avalonia.Themes.Fluent.dll', 'LICENSE', 'THIRD-PARTY-NOTICES.md',
     'licenses/Antlr.txt', 'licenses/DBeaver.txt', 'licenses/RightWay.txt', 'licenses/ScriptDom.txt', 'licenses/SQLFluff.txt', 'licenses/Velopack.txt',
@@ -149,7 +149,7 @@ if ($ReleasesDirectory) {
         $entries = @($zip.Entries.FullName)
         foreach ($required in @(
             'Zea.Tweakr.exe', 'Update.exe', '.portable', 'current/Zea.Tweakr.exe',
-            'current/Zea.SqlFormat.exe', 'current/Zea.SqlFormat.runtimeconfig.json',
+            'current/Zea.SqlFormat.exe', 'current/Zea.SqlFormat.runtimeconfig.json', 'current/Zea.Sql.Core.dll',
             'current/Zea.SqlLogConvert.exe', 'current/Zea.SqlLogConvert.runtimeconfig.json',
             'current/Zea.Tweakr.deps.json',
             'current/THIRD-PARTY-NOTICES.md', 'current/LICENSE',

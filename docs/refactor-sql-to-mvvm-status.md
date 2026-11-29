@@ -1,7 +1,17 @@
 # Trạng thái refactor Zea.Tools từ lõi SQL đến MVVM
 
 Phạm vi chỉ gồm T-SQL và PostgreSQL. R00 đã có runner và baseline tự động trên bộ test hiện có.
-R00 được người dùng chấp nhận làm baseline có giới hạn theo [điều chỉnh gate](refactor-r00-gate-adjustment.md), chưa đạt toàn bộ checklist gốc. R01 đã qua các gate khả dụng theo quyết định đó. R02 chuẩn bị tách thư viện; R03 đến R11 chưa bắt đầu.
+R00 được người dùng chấp nhận làm baseline có giới hạn theo [điều chỉnh gate](refactor-r00-gate-adjustment.md), chưa đạt toàn bộ checklist gốc. R01 và R02 đã qua các gate khả dụng theo quyết định đó. Phạm vi còn lại đã rút gọn trong kế hoạch theo yêu cầu tránh overengineering; MVVM chưa thực hiện.
+
+## Kết quả R02
+
+Commit `27cc53e` tách `Zea.Sql.Core` thành thư viện portable, được CLI và integration tham chiếu trực tiếp. Có 70 file được di chuyển; 67 file giữ nguyên byte, ba file chỉ đổi visibility hoặc đường dẫn manifest đã định trước. Không đổi thuật toán SQL, namespace hoặc thêm wrapper/provider. Hai API formatter và exception hiện có trở thành public.
+
+Lượt kiểm tra `R02/full-available-baseline/report.json` kết thúc PASS với 18 bước, Complete true, SourceChanged false tại head trên. FullGroup false vì loại full converter regression đã hoãn. T-SQL qua 3.250 ca; PostgreSQL qua 3.014 Ready, 236 lỗi nguồn giữ riêng; oracle qua 3.014 Ready và 474 focused checks. Completion 411, grammar 162, selector 93, format 15 cùng các bộ integration/runtime đều qua.
+
+Worktree thực hiện đã build và kiểm tra publish/portable thật, có Core cùng cả hai executable SQL; hash năm license khớp source trong build, publish và ZIP. Bốn fixture latency chạy ValidateOnly, source ổn định và engine assembly thực là Core. Không có timed run hoặc kết luận tăng tốc. Review độc lập không có finding; patch identity khớp nhánh tích hợp. Xem `.audit/refactor-sql-mvvm/R02/acceptance.json`, `review.json` và `owner/.audit/R02-owner/report.txt`.
+
+R03–R04 chỉ giữ phần dọn trùng thực tế. MVVM dùng một ViewModel cho Settings/Updates; giữ AppUpdater, giao dịch settings và lifecycle hiện có. Các lớp tổng quát bị bỏ khỏi kế hoạch không được đánh dấu là đã triển khai hoặc đã qua checklist cũ.
 
 ## Kết quả R01
 

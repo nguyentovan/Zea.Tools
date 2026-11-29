@@ -2,16 +2,33 @@
 
 Giữ hành vi T-SQL và PostgreSQL đã chấp nhận, rồi tách lõi SQL, tích hợp editor, runtime và presentation.
 Chỉ công khai hai dialect này. Database khác được xem là chưa hỗ trợ cho đến khi có kiểm thử chấp nhận riêng.
-Thực hiện theo thứ tự R00 đến R11. Mỗi mã là một đơn vị PR dự kiến, chưa phải PR đã mở.
-Tại ngày 2026-11-29, R00 đã có baseline được chấp nhận với các giới hạn đã công bố. R01 đã qua các gate khả dụng theo điều chỉnh được duyệt. R02 chuẩn bị tách thư viện; R03 đến R11 chưa bắt đầu.
+R00, R01 và R02 đã qua các gate khả dụng theo điều chỉnh được người dùng chấp nhận.
+Phạm vi còn lại được rút gọn theo yêu cầu ngày 2026-11-29: đơn giản, hiệu quả, tránh overengineering.
 Xem [báo cáo thực hiện](refactor-sql-to-mvvm-status.md) để đối chiếu kết quả và giới hạn kiểm chứng. Chưa có giai đoạn nào đạt verdict VERIFIED.
 Người dùng giữ quyền merge. Chưa push, mở PR hoặc publish; production source trong `src` chưa thay đổi tại thời điểm chấp nhận baseline R00.
 Các tên file và API của giai đoạn chưa thực hiện vẫn là đầu ra dự kiến.
 
+## Trình tự thực hiện đã rút gọn
+
+Phần này thay các yêu cầu tạo lớp và thứ tự R03–R11 bên dưới. Checklist cũ được giữ làm lịch sử thiết kế; hạng mục bỏ không được tính là đã kiểm chứng.
+
+| Đơn vị | Thực hiện | Kiểm tra |
+| --- | --- | --- |
+| R03–R04, phần cần thiết | Gộp hai `CancellableInput` giống hệt nhau thành một lớp internal; xóa nhánh dialect không thể tới sau registry. Giữ mỗi request có stream riêng. | Completion, grammar, policy, prediction và selector/format fixtures hiện có. |
+| R08–R10, phần cần thiết | Một `MainWindowViewModel`: sáu tùy chọn, trạng thái update và hai command gọi handler App hiện có. `SetSettings` nạp/rollback không phát sinh lưu. Xóa mapping controls và event trung gian đã thay thế. | PresentationChecks độc lập UI, startup/updater checks và kiểm tra cửa sổ Settings thật. |
+| R11, kiểm tra cuối | Giữ controller và `CompletionSelectionPolicy`; ghi rõ trách nhiệm cuối cùng, kiểm tra deploy/portable và các luồng bị thay đổi. | Bộ kiểm tra liên quan tại source snapshot cuối, package thật; dẫn riêng corpus R02 của thuật toán formatter không đổi. |
+
+Không tạo dialect profile/provider tổng quát, source snapshot mới, lexer chung có nhiều cờ, syntax tree/binder thứ hai, SettingsStore/Coordinator, ApplicationRuntime hoặc completion ViewModel chỉ để hoàn thành sơ đồ.
+R01 đã tập trung quyết định hỗ trợ dialect. R02 đã cho formatter và completion dùng chung thư viện và grammar hiện có.
+Lexer format nghiêm ngặt và lexer completion phục hồi SQL đang gõ có hợp đồng khác nhau; không ép dùng chung.
+R05–R07 và phần tách runtime R09 không còn là điều kiện trước MVVM. Cache hiện có cố ý thay một file theo endpoint/database và kiểm tra principal khi đọc; không đổi policy hoặc định dạng cache trong refactor này.
+Giữ apply/rollback settings, scheduling và shutdown trong App; giữ nghiệp vụ update trong AppUpdater. View giữ close/hide, focus và notification rendering.
+Chỉ thêm database mới sau kiểm thử chấp nhận riêng. Converter và các khoảng trống live/perf gốc vẫn giữ trạng thái đã công bố, không suy ra tăng tốc từ refactor cấu trúc.
+
 ## How to read this
 
 One box is one unit of work. Every box names the evidence that checks it. Check a box only when its evidence exists.
-Body của tài liệu là checklist thực hiện. Appendices lưu kiến trúc, lý do chọn và tham chiếu.
+Trình tự rút gọn phía trên là phạm vi đang thực hiện. Body còn lại và appendices lưu checklist, kiến trúc và lý do của thiết kế ban đầu.
 The program runs `skills/poteto-mode/playbooks/autopilot-stack.md` under the installed plugin.
 Người dùng đã yêu cầu thực hiện lần lượt. Checklist dưới đây ghi tiến độ theo bằng chứng; ô chưa đánh dấu không đồng nghĩa với lỗi phần mềm.
 R00 đến R11 dừng ở trạng thái verified và merge-ready. Người dùng merge theo dependency order.

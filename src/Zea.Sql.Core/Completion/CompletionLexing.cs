@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Antlr4.Runtime;
-using Antlr4.Runtime.Misc;
 using Zea.SqlFormat.Parsing;
 
 namespace Zea.SqlFormat.Completion;
@@ -145,8 +144,7 @@ internal static class CompletionLexing
                 Add(LexemeKind.Comment, nesting == 0);
             }
             else if (text[i] == '\'' || text[i] == '"' ||
-                (text[i] == '[' && dialect is "tsql" or "sqlite") ||
-                (text[i] == '`' && dialect is "mysql" or "mariadb" or "sqlite"))
+                (text[i] == '[' && dialect == "tsql"))
             {
                 var quote = text[i++];
                 var close = quote == '[' ? ']' : quote;
@@ -175,7 +173,7 @@ internal static class CompletionLexing
                     (start < 2 || !IsIdentifierPart(text[start - 2]))) start--;
                 Add(quote == '\'' ? LexemeKind.Literal : LexemeKind.QuotedName, closed);
             }
-            else if (text[i] == '$' && dialect is "postgres" or "postgresql" &&
+            else if (text[i] == '$' && dialect == "postgres" &&
                 (start == 0 || !IsIdentifierPart(text[start - 1])))
             {
                 var endTag = i + 1;
@@ -219,19 +217,4 @@ internal static class CompletionLexing
         }
     }
 
-    private sealed class CancellableInput(string text, CancellationToken cancellation) : ICharStream
-    {
-        private readonly AntlrInputStream _inner = new(text);
-        private int _reads;
-        public void Consume() { Check(); _inner.Consume(); }
-        public int LA(int i) { Check(); return _inner.LA(i); }
-        public int Mark() => _inner.Mark();
-        public void Release(int marker) => _inner.Release(marker);
-        public int Index => _inner.Index;
-        public void Seek(int index) { Check(); _inner.Seek(index); }
-        public int Size => _inner.Size;
-        public string SourceName => _inner.SourceName;
-        public string GetText(Interval interval) { Check(); return _inner.GetText(interval); }
-        private void Check() { if ((_reads++ & 255) == 0) cancellation.ThrowIfCancellationRequested(); }
-    }
 }

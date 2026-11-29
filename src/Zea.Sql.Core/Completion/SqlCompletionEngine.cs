@@ -431,7 +431,7 @@ public sealed class SqlCompletionEngine
             var reserved = _dialect == "postgres" ? PostgresReservedWords : ReservedWords;
             if (quote == '\0' && IsBareIdentifier(name) && !reserved.Contains(name) &&
                 (_dialect != "postgres" || name == name.ToLowerInvariant() && !name.Contains('@') && !name.Contains('#'))) return name;
-            if (quote == '\0') quote = _dialect == "tsql" ? '[' : _dialect is "mysql" or "mariadb" ? '`' : '"';
+            if (quote == '\0') quote = _dialect == "tsql" ? '[' : '"';
             var close = quote == '[' ? ']' : quote;
             return quote + name.Replace(close.ToString(), new string(close, 2), StringComparison.Ordinal) + close;
         }

@@ -1,7 +1,35 @@
 # Trạng thái refactor Zea.Tools từ lõi SQL đến MVVM
 
 Phạm vi chỉ gồm T-SQL và PostgreSQL. R00 đã có runner và baseline tự động trên bộ test hiện có.
-R00 được người dùng chấp nhận làm baseline có giới hạn theo [điều chỉnh gate](refactor-r00-gate-adjustment.md), chưa đạt toàn bộ checklist gốc. R01 và R02 đã qua các gate khả dụng theo quyết định đó. Phạm vi còn lại đã rút gọn trong kế hoạch theo yêu cầu tránh overengineering; MVVM chưa thực hiện.
+R00 được người dùng chấp nhận làm baseline có giới hạn theo [điều chỉnh gate](refactor-r00-gate-adjustment.md), chưa đạt toàn bộ checklist gốc. R01, R02, phần dọn trùng và Settings/Updates MVVM đã hoàn tất theo phạm vi rút gọn trong kế hoạch. Nhánh cục bộ hiện tại là `codex/refactor-mvvm`; chưa push, merge hoặc phát hành ra ngoài.
+
+## Kết quả phạm vi rút gọn
+
+`825f83c` gộp đúng hai cancellation input giống nhau và xóa nhánh selector không thể tới sau registry: thêm 23, xóa 36 dòng. Sáu bước kiểm tra chọn lọc qua, source không đổi và review độc lập không có finding.
+
+`981d299` chuyển Settings/Updates sang một `MainWindowViewModel` dài 132 dòng, có sáu thuộc tính, snapshot cấu hình, trạng thái update và hai command. Xóa mapping controls, cờ chặn event và các event trung gian trong Window. Production của bước này thêm ròng 58 dòng; không thêm package, store, coordinator, runtime abstraction hoặc ViewModel thứ hai.
+
+| Chủ sở hữu | Trách nhiệm hiện tại |
+| --- | --- |
+| `Zea.Sql.Core` | Registry hai dialect, formatter, completion và grammar; không phụ thuộc UI/editor. |
+| `Zea.SqlIntegration` | Editor, clipboard, subprocess, capture/schema protocol và cache hiện có. |
+| `App`, `FeatureSettings`, `AppUpdater` | Điều phối vòng đời, apply/lưu/khôi phục cấu hình và nghiệp vụ cập nhật; giữ chính sách hiện có. |
+| `MainWindowViewModel` | Trạng thái trình bày Settings/Updates, thay đổi tùy chọn và khả năng thực hiện command. |
+| `MainWindow` | Render, close/hide và notifications. Completion giữ controller và `CompletionSelectionPolicy` đã tách sẵn. |
+
+`MVVM/final-affected-flows/report.json` qua 15 bước, Complete true, SourceChanged false tại code head `981d299`. Bao gồm 83 presentation checks độc lập Avalonia, 411 completion, 162 grammar, 94 policy, 105 prediction, hai bộ schema, host/native, startup/updater, 474 focused PostgreSQL và desktop SQL. Selector 93 và format fixture 15 đều qua. FullGroup false: đây là kiểm tra các luồng liên quan, không phải chạy lại toàn bộ corpus tại head cuối.
+
+Corpus đầy đủ đã qua tại R02. `MVVM/Verify-FormatterLineage.ps1` xác nhận cùng danh sách và hash của 67 file CLI, phần Core ngoài Completion và cấu hình build/package. Bằng chứng này cho phép dẫn lại corpus của thuật toán formatter không đổi; không khẳng định hai binary có cùng hash. Binary mới được kiểm tra riêng qua fixtures và package gates.
+
+`MVVM/final-package.log` ghi local self-contained publish và portable ZIP qua gate, gồm Core, hai SQL executable, ReadyToRun và licenses. Một lần copy ScriptDom cần retry rồi thành công; hash năm file license trong publish khớp source. `package-verification.json` xác nhận source không đổi khi build; `final-package-properties.json` ghi cache/offline restore và các cờ build thực tế. Đây là artifact kiểm thử cục bộ, không phải phát hành.
+
+Live Settings dùng chính executable vừa publish. Mở cửa sổ không ghi cấu hình; tắt SQL Format chỉ đổi trường tương ứng; bật lại khôi phục đúng hash file ban đầu. Nút update chuyển sang disabled “Đang kiểm tra…” rồi khả dụng trở lại. Với CloseToTray tạm tắt, nút đóng làm tiến trình sở hữu thoát; không dùng force stop. Sau đó bản sao cấu hình gốc được khôi phục với guard hash, journal lease rỗng và không còn cửa sổ/tiến trình thử nghiệm. Xem `MVVM/live-settings/cleanup-verification.json` cùng ảnh và observation files.
+
+Hai lỗi probe được giữ để đối chiếu: so sánh Count trên PowerShell member collection và parse lại timestamp JSON đã bị tự chuyển thành DateTime. Probe sau so key set và giữ chuỗi ISO để kiểm tra chính xác PID/start time. Attached Process không trả mã thoát sau WaitForExit, nên không có kết luận exit 0. Không suy ra đủ mọi metric shutdown hoặc performance từ việc tiến trình đã thoát.
+
+Review độc lập của MVVM không có finding; stable patch khớp commit worktree `9974287`. `MVVM/review.json` và `acceptance.json` ghi phạm vi, snapshot và giới hạn. Đường dẫn rút gọn trong phần này nằm dưới `.audit/refactor-sql-mvvm/`.
+
+Các recipe R05–R07, tách runtime R09 và completion ViewModel bổ sung được bỏ khỏi phạm vi hiện tại, không đánh dấu đã triển khai. Converter đầy đủ vẫn hoãn. Chưa có đủ live/perf gốc, fault injection cho compensation trong App hoặc kiểm thử restart thật; 83 checks chỉ chứng minh state/command presentation và callback rollback, không chứng minh những luồng đó.
 
 ## Kết quả R02
 

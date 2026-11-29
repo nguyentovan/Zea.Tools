@@ -1,9 +1,10 @@
 # Kế hoạch refactor Zea.Tools từ lõi SQL đến MVVM
 
-Giữ hành vi T-SQL và PostgreSQL đã chấp nhận, rồi tách lõi SQL, tích hợp editor, runtime và presentation.
+Giữ hành vi T-SQL và PostgreSQL đã chấp nhận, tách lõi SQL dùng chung và chuyển trạng thái Settings/Updates sang MVVM.
 Chỉ công khai hai dialect này. Database khác được xem là chưa hỗ trợ cho đến khi có kiểm thử chấp nhận riêng.
 R00, R01 và R02 đã qua các gate khả dụng theo điều chỉnh được người dùng chấp nhận.
 Phạm vi còn lại được rút gọn theo yêu cầu ngày 2026-11-29: đơn giản, hiệu quả, tránh overengineering.
+Bước dọn trùng và MVVM đã hoàn tất theo phạm vi rút gọn; còn các giới hạn kiểm chứng được ghi trong báo cáo thực hiện.
 Xem [báo cáo thực hiện](refactor-sql-to-mvvm-status.md) để đối chiếu kết quả và giới hạn kiểm chứng. Chưa có giai đoạn nào đạt verdict VERIFIED.
 Người dùng giữ quyền merge. Chưa push, mở PR hoặc publish; production source trong `src` chưa thay đổi tại thời điểm chấp nhận baseline R00.
 Các tên file và API của giai đoạn chưa thực hiện vẫn là đầu ra dự kiến.
@@ -12,11 +13,11 @@ Các tên file và API của giai đoạn chưa thực hiện vẫn là đầu r
 
 Phần này thay các yêu cầu tạo lớp và thứ tự R03–R11 bên dưới. Checklist cũ được giữ làm lịch sử thiết kế; hạng mục bỏ không được tính là đã kiểm chứng.
 
-| Đơn vị | Thực hiện | Kiểm tra |
+| Đơn vị | Thực hiện | Kết quả khả dụng |
 | --- | --- | --- |
-| R03–R04, phần cần thiết | Gộp hai `CancellableInput` giống hệt nhau thành một lớp internal; xóa nhánh dialect không thể tới sau registry. Giữ mỗi request có stream riêng. | Completion, grammar, policy, prediction và selector/format fixtures hiện có. |
-| R08–R10, phần cần thiết | Một `MainWindowViewModel`: sáu tùy chọn, trạng thái update và hai command gọi handler App hiện có. `SetSettings` nạp/rollback không phát sinh lưu. Xóa mapping controls và event trung gian đã thay thế. | PresentationChecks độc lập UI, startup/updater checks và kiểm tra cửa sổ Settings thật. |
-| R11, kiểm tra cuối | Giữ controller và `CompletionSelectionPolicy`; ghi rõ trách nhiệm cuối cùng, kiểm tra deploy/portable và các luồng bị thay đổi. | Bộ kiểm tra liên quan tại source snapshot cuối, package thật; dẫn riêng corpus R02 của thuật toán formatter không đổi. |
+| R03–R04, phần cần thiết | Gộp hai `CancellableInput` giống hệt nhau thành một lớp internal; xóa nhánh dialect không thể tới sau registry. Giữ mỗi request có stream riêng. | PASS: build và năm suite chọn lọc, source ổn định; review độc lập không có finding. Commit `825f83c`. |
+| R08–R10, phần cần thiết | Một `MainWindowViewModel`: sáu tùy chọn, trạng thái update và hai command gọi handler App hiện có. `SetSettings` nạp/rollback không phát sinh lưu. Xóa mapping controls và event trung gian đã thay thế. | PASS: 83 presentation checks, startup/updater và binding trong cửa sổ thật. Commit `981d299`. |
+| R11, kiểm tra cuối | Giữ controller và `CompletionSelectionPolicy`; ghi rõ trách nhiệm cuối cùng, kiểm tra deploy/portable và các luồng bị thay đổi. | PASS: 15 bước tại snapshot `981d299`, local publish/portable và live Settings. Corpus đầy đủ dẫn từ R02; 67 file đầu vào formatter vẫn khớp hash. Không có verdict đủ toàn bộ live/perf gốc. |
 
 Không tạo dialect profile/provider tổng quát, source snapshot mới, lexer chung có nhiều cờ, syntax tree/binder thứ hai, SettingsStore/Coordinator, ApplicationRuntime hoặc completion ViewModel chỉ để hoàn thành sơ đồ.
 R01 đã tập trung quyết định hỗ trợ dialect. R02 đã cho formatter và completion dùng chung thư viện và grammar hiện có.

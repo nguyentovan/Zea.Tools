@@ -31,6 +31,48 @@ Review độc lập của MVVM không có finding; stable patch khớp commit wo
 
 Các recipe R05–R07, tách runtime R09 và completion ViewModel bổ sung được bỏ khỏi phạm vi hiện tại, không đánh dấu đã triển khai. Converter đầy đủ vẫn hoãn. Chưa có đủ live/perf gốc, fault injection cho compensation trong App hoặc kiểm thử restart thật; 83 checks chỉ chứng minh state/command presentation và callback rollback, không chứng minh những luồng đó.
 
+## Kiểm chứng click trên bản Release cuối ngày 2026-11-29
+
+Click completion đã qua trên bản Release self-contained/R2R cuối, không thêm trace hoặc rebuild. Process chạy đúng đường dẫn executable đã publish. SHA256 của `Zea.Tweakr.dll` và bốn file source liên quan khớp các snapshot tương ứng; không có fingerprint toàn bộ package. Người dùng click thật `Patient Id` trên SSMS và DBeaver. Hai buffer được lưu và so toàn bộ nội dung với SQL mong đợi, đều khớp. Một undo trên mỗi editor trả lại chính xác SQL ban đầu. SSMS quan sát được caret 23 sau chèn và 11 sau undo. DBeaver sau khi người dùng mở lại cửa sổ thu nhỏ không hiển thị trường caret trong cửa sổ hẹp, nên lượt này không khẳng định offset PostgreSQL.
+
+Phiên thử nghiệm thoát bình thường với mã 0. Settings khớp bản sao lưu, cache không đổi và native lease rỗng. Fingerprint clipboard Unicode text khớp baseline ngay trước lượt này. Hai tab thử nghiệm đã đóng, inventory còn `SQLQuery1.sql` chưa lưu và `Script-30`. Không so toàn bộ nội dung hai tab gốc. Native preference được suy ra là khôi phục từ lease và lifecycle của sản phẩm, không có phép đọc độc lập sau cleanup.
+
+Bằng chứng tại `.audit/final-release-click/`, gồm `running-package.json`, `click-verified.json`, hai file `*-after-click.sql`, `undo-verified.json`, `cleanup-verified.json`, `final-tab-inventory.json` và `clipboard-after-fingerprint.json`.
+
+Phần triển khai và các lỗi live đã hoàn tất theo phạm vi rút gọn cho T-SQL và PostgreSQL. Converter corpus đầy đủ vẫn hoãn. Các metric performance và fault/restart checks chưa có trong checklist gốc tiếp tục giữ giới hạn bên dưới. Không gộp kết luận hoàn tất phạm vi đã chốt với VERIFIED toàn bộ kế hoạch ban đầu.
+
+## Sửa lỗi completion và refresh PostgreSQL ngày 2026-11-29
+
+Hai lỗi live bên dưới đã được sửa. Phạm vi production chỉ gồm popup completion và vòng chờ tab PostgreSQL.
+
+Click thất bại vì Avalonia `Window` lấy native focus trước khi phát sự kiện nhấn chuột. Đổi sang `Popup` tránh lời gọi `SetFocus`, nhưng thử nghiệm đầu vẫn mất foreground tạm thời. Bản cuối dùng `Popup` và đặt `WS_EX_NOACTIVATE` trên HWND popup thực tế mỗi lần mở. Không đổi quy tắc nhấn/nhả chuột, kiểm tra focus hoặc điều kiện chèn của host.
+
+Click thật trên SSMS và DBeaver đã giữ nguyên focus editor, nhận đúng dòng và trả `Applied`. Hai buffer sau chèn được lưu và so toàn bộ nội dung với SQL mong đợi. Một undo trên mỗi editor trả về đúng SQL ban đầu và caret 11. Bằng chứng click lấy từ bản Release tối ưu có trace chẩn đoán. Bản Release cuối đã bỏ trace, publish self-contained/R2R thành công và qua kiểm tra Enter hoặc Tab cùng một undo trong hai editor.
+
+Refresh PostgreSQL từng thoát sớm khi UI Automation phát `ElementNotAvailableException` trong lúc DBeaver tạo tab mới. Bản sửa chỉ bắt ngoại lệ này trong vòng chờ khám phá tab hiện có, giữ nguyên deadline và mọi kiểm tra sở hữu. Ba lần live đều hoàn tất, có một lần thực sự đi qua nhánh retry. Bản Release cuối cũng ghi cache mới với 409 relation và 5.990 column, dọn tab tạm và trả về nguyên SQL, caret 11 ở tab nguồn.
+
+Các kiểm tra schema PostgreSQL 121, prediction 105, policy 94 và host đều qua. Các phiên kiểm chứng cuối thoát bình thường với mã 0. Settings và hai file cache khớp hash sao lưu, native lease rỗng. Fingerprint clipboard Unicode text khớp baseline trước các phiên kiểm chứng từ 18:55, không chứng minh mọi định dạng hoặc toàn bộ thời gian từ đầu đợt sửa lỗi. Hai tab thử nghiệm đã đóng; cửa sổ vẫn hiển thị `SQLQuery1.sql` chưa lưu và `Script-30`. Không gửi thao tác sửa nội dung vào hai tab gốc, nhưng không có phép so sánh toàn bộ nội dung của chúng. Không sửa dữ liệu hoặc schema database.
+
+Bằng chứng nằm tại `.audit/completion-schema-fix/`, gồm `style-fixed-click-success.log`, `style-fixed-click-files-verified.json`, `physical-click-undo-verified.json`, `pg-fixed-live-three.log`, `final-release-pg-cache.json` và `final-cleanup.json`. Không đo lại hiệu năng trong đợt sửa lỗi này. Các metric chưa đo ở phần tiếp theo và full converter corpus vẫn giữ nguyên giới hạn.
+
+## Kiểm chứng live/perf trước khi sửa lỗi ngày 2026-11-29
+
+Phần này ghi kết quả trước đợt sửa lỗi bên trên. Phần triển khai refactor đã hoàn tất theo phạm vi rút gọn đã chốt. Tại thời điểm kiểm chứng này còn lỗi quan sát được và metric chưa đo. Không sửa mã production hoặc expected SQL trong lượt kiểm chứng trước đó.
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| Format và undo | Hai mẫu Unicode T-SQL/PostgreSQL khớp CLI của candidate; một lần undo trả lại đúng SQL ban đầu. |
+| Completion bàn phím | Enter và Tab chèn đúng trên cả SSMS/DBeaver; con trỏ và một lần undo đúng. Esc, lọc `Pa` và chuyển sang tab mới không chèn kết quả cũ. |
+| Completion bằng click | Chưa đạt. Người dùng click `Patient Id` rồi lưu cả hai tab, nhưng hai file vẫn nguyên SQL trước chèn. Chưa xác định nguyên nhân; chưa thử click trực tiếp trên baseline. Source đường click không đổi không đủ chứng minh hành vi baseline. |
+| Schema T-SQL | Qua. Lưu 391 bảng/view và 5.925 cột, khôi phục SQL/con trỏ; completion nhận cột thật từ catalog. |
+| Schema PostgreSQL | Chưa đạt live trên môi trường hiện tại. Candidate và baseline `72c8aac` đều tạo tab trống nhưng không cập nhật cache hoặc tự trở lại tab nguồn. Chưa xác định nguyên nhân; không kết luận là hồi quy refactor. |
+| Native và khôi phục | Qua hai trạng thái IntelliSense ban đầu bật/tắt. Các phiên sở hữu thoát bình thường với mã 0. Profile và cache khớp hash sao lưu, lease rỗng, clipboard Unicode text khớp; tab gốc được giữ nguyên. Không xác minh mọi định dạng clipboard. |
+| Hiệu năng đã đo | Bảy cặp Release self-contained/R2R mỗi phía, 19.992 lượt gọi API có checksum đúng; không có mức tăng vượt ngưỡng chẩn đoán và dao động. Cold formatter giữ verdict INCONCLUSIVE. Trung vị CPU Settings đứng yên khoảng 0,026% cả hai phía, vẫn giữ các mẫu candidate cao hơn trong dữ liệu. Không tuyên bố tăng tốc hoặc tương đương mọi trường hợp. |
+
+Chưa đo rendered-popup P95, thời gian sẵn sàng thực hiện SQL, apply settings, shutdown tách khỏi driver hoặc thời gian schema qua mạng. Không thay các metric đó bằng thời gian gọi công cụ, log publish hoặc WaitForInputIdle. Converter đầy đủ vẫn được hoãn theo chỉ dẫn của người dùng.
+
+Bằng chứng cục bộ tại `.audit/refactor-sql-mvvm/live-perf/RESULTS.md`, `remaining-v1/RESULTS.md`, `mouse-result.json`, `final-cleanup.json` và các report đối chiếu. `mouse-result.json` và `final-cleanup.json` nằm trong `remaining-v1`. Ở checkpoint này, click không chèn và refresh PostgreSQL còn mở. Hai lỗi đã được xử lý trong phần sửa lỗi bên trên. Các metric chưa đo vẫn giữ nguyên giới hạn, chưa có verdict VERIFIED cho toàn bộ checklist gốc.
+
 ## Kết quả R02
 
 Commit `27cc53e` tách `Zea.Sql.Core` thành thư viện portable, được CLI và integration tham chiếu trực tiếp. Có 70 file được di chuyển; 67 file giữ nguyên byte, ba file chỉ đổi visibility hoặc đường dẫn manifest đã định trước. Không đổi thuật toán SQL, namespace hoặc thêm wrapper/provider. Hai API formatter và exception hiện có trở thành public.

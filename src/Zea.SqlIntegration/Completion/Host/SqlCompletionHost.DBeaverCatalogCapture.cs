@@ -60,23 +60,30 @@ public sealed partial class SqlCompletionHost
             {
                 token.ThrowIfCancellationRequested();
                 RequireQuiet(generation, origin.Window);
-                var candidate = Capture(token);
-                if (candidate is not null && candidate.Snapshot.EditorIdentity != origin.EditorIdentity)
+                try
                 {
-                    var tab = SqlEditor.Read(origin.Window, true);
-                    if (candidate.Element is null || candidate.Snapshot.Text.Length != 0 ||
-                        candidate.Snapshot.Window != origin.Window || candidate.Snapshot.ProcessId != origin.ProcessId ||
-                        !SameCatalogHints(origin, candidate.Snapshot) || !tab.IsDBeaverTabSelected() ||
-                        tab.TabControl != originalTab.TabControl || tab.TabId == originalTab.TabId ||
-                        string.IsNullOrWhiteSpace(tab.ScriptPath) || tab.ScriptPath == originalTab.ScriptPath ||
-                        existingTabs.Contains(new(tab.TabControl, tab.TabId, tab.ScriptPath)) ||
-                        existingTabs.Any(existing => string.Equals(existing.ScriptPath, tab.ScriptPath, StringComparison.OrdinalIgnoreCase)) ||
-                        DBeaverScriptContainer(candidate.Element, tab) is not { } script ||
-                        !candidate.Element.TryGetCurrentPattern(ValuePattern.Pattern, out var provider) ||
-                        ((ValuePattern)provider).Current.IsReadOnly || ((ValuePattern)provider).Current.Value.Length != 0)
-                        throw new CaptureRejected(SqlCatalogCaptureFailure.InheritedContextMismatch);
-                    scratch = new(candidate, tab, script, (ValuePattern)provider, query, generation);
-                    break;
+                    var candidate = Capture(token);
+                    if (candidate is not null && candidate.Snapshot.EditorIdentity != origin.EditorIdentity)
+                    {
+                        var tab = SqlEditor.Read(origin.Window, true);
+                        if (candidate.Element is null || candidate.Snapshot.Text.Length != 0 ||
+                            candidate.Snapshot.Window != origin.Window || candidate.Snapshot.ProcessId != origin.ProcessId ||
+                            !SameCatalogHints(origin, candidate.Snapshot) || !tab.IsDBeaverTabSelected() ||
+                            tab.TabControl != originalTab.TabControl || tab.TabId == originalTab.TabId ||
+                            string.IsNullOrWhiteSpace(tab.ScriptPath) || tab.ScriptPath == originalTab.ScriptPath ||
+                            existingTabs.Contains(new(tab.TabControl, tab.TabId, tab.ScriptPath)) ||
+                            existingTabs.Any(existing => string.Equals(existing.ScriptPath, tab.ScriptPath, StringComparison.OrdinalIgnoreCase)) ||
+                            DBeaverScriptContainer(candidate.Element, tab) is not { } script ||
+                            !candidate.Element.TryGetCurrentPattern(ValuePattern.Pattern, out var provider) ||
+                            ((ValuePattern)provider).Current.IsReadOnly || ((ValuePattern)provider).Current.Value.Length != 0)
+                            throw new CaptureRejected(SqlCatalogCaptureFailure.InheritedContextMismatch);
+                        scratch = new(candidate, tab, script, (ValuePattern)provider, query, generation);
+                        break;
+                    }
+                }
+                catch (ElementNotAvailableException)
+                {
+                    SqlTrace.Log("completion.schema.pg stage=newScriptProviderRetry");
                 }
                 Thread.Sleep(40);
             }

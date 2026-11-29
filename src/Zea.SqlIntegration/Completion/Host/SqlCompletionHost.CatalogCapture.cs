@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Automation;
 using Zea.SqlFormat.Completion;
+using Zea.SqlFormat.Dialects;
 
 namespace Zea.SqlIntegration.Completion;
 
@@ -28,8 +29,9 @@ public sealed partial class SqlCompletionHost
     private SqlCatalogCaptureOutcome CaptureCatalog(SqlEditorSnapshot origin, CancellationToken token,
         IProgress<SqlCatalogRefreshStage>? progress = null)
     {
-        if (origin.Dialect is "postgres" or "postgresql") return CaptureDBeaverCatalog(origin, token, progress);
-        if (origin.Dialect != "tsql") return Unavailable(SqlCatalogCaptureFailure.UnsupportedTransport);
+        if (!SqlDialectRegistry.TryResolve(origin.Dialect, out var dialect) || !dialect.Schema)
+            return Unavailable(SqlCatalogCaptureFailure.UnsupportedTransport);
+        if (dialect.Id == SqlDialectId.Postgres) return CaptureDBeaverCatalog(origin, token, progress);
         using var process = Process.GetProcessById((int)origin.ProcessId);
         if (!process.ProcessName.Equals("ssms", StringComparison.OrdinalIgnoreCase)) return Unavailable(SqlCatalogCaptureFailure.UnsupportedEditor);
         if (string.IsNullOrWhiteSpace(origin.ServerHint) || string.IsNullOrWhiteSpace(origin.DatabaseHint) ||

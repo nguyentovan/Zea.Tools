@@ -6,6 +6,7 @@
  * See ../Parsing/LICENSE.DBeaver.txt and PORTING.md.
  */
 using System.Collections.Immutable;
+using Zea.SqlFormat.Dialects;
 
 namespace Zea.SqlFormat.Completion;
 
@@ -35,18 +36,12 @@ public sealed class SqlCompletionEngine
         if (request.CaretOffset > 0 && request.CaretOffset < request.Text.Length &&
             char.IsHighSurrogate(request.Text[request.CaretOffset - 1]) && char.IsLowSurrogate(request.Text[request.CaretOffset]))
             return null;
-        var dialect = NormalizeDialect(request.Dialect);
+        if (!SqlDialectRegistry.TryResolve(request.Dialect, out var supported) || !supported.Completion) return null;
+        var dialect = supported.Name;
         var document = CompletionSyntaxReader.Read(request.Text, request.CaretOffset, dialect, catalog, cancellationToken);
         if (document.Tokens.IsSuppressed(request.CaretOffset)) return null;
         return new ProposalBuilder(request, catalog, document, dialect, cancellationToken, prepare);
     }
-
-    private static string NormalizeDialect(string dialect) => dialect.ToLowerInvariant() switch
-    {
-        "sqlserver" or "mssql" or "t-sql" => "tsql",
-        "postgresql" or "pgsql" => "postgres",
-        _ => dialect.ToLowerInvariant()
-    };
 
     private sealed class ProposalBuilder
     {

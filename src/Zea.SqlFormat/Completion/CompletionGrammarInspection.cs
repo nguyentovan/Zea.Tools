@@ -9,6 +9,7 @@ using System.Collections.Immutable;
 using Antlr4.Runtime;
 using Antlr4.Runtime.Atn;
 using Antlr4.Runtime.Misc;
+using Zea.SqlFormat.Dialects;
 using Zea.SqlFormat.Parsing;
 
 namespace Zea.SqlFormat.Completion;
@@ -56,12 +57,9 @@ public static class CompletionGrammarInspector
             char.IsHighSurrogate(text[caretOffset - 1]) && char.IsLowSurrogate(text[caretOffset]))
             return CompletionGrammarInspection.Unavailable;
 
-        dialect = dialect.ToLowerInvariant() switch
-        {
-            "sqlserver" or "mssql" or "t-sql" => "tsql",
-            "postgresql" or "pgsql" => "postgres",
-            var value => value
-        };
+        if (!SqlDialectRegistry.TryResolve(dialect, out var supported) || !supported.Completion)
+            return CompletionGrammarInspection.Unavailable;
+        dialect = supported.Name;
         try
         {
             var tokens = ReadPrefix(text[..caretOffset], dialect, cancellationToken);

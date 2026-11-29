@@ -199,6 +199,7 @@ PostgresChecks.Run(engine, Check);
 GrammarIntegrationChecks.Run(engine, Check);
 SemanticRegressionChecks.Run(engine, Check);
 PreparedCompletionChecks.Run(engine, Check);
+DialectChecks.Run(engine, catalog, Check);
 
 Check("deterministic ranking", () =>
 {

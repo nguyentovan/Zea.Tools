@@ -25,11 +25,11 @@ dotnet $format --dialects
 
 | Tùy chọn | Chức năng |
 | --- | --- |
-| `--dialect <name>` | Chọn dialect, không phân biệt hoa thường. `postgresql` là tên thay thế cho `postgres`. |
+| `--dialect <name>` | Chọn `tsql` hoặc `postgres`, không phân biệt hoa thường. Tên thay thế của `tsql` là `sqlserver`, `mssql`, `t-sql`. Tên thay thế của `postgres` là `postgresql`, `pgsql`. |
 | `--preserve-tokens` | Giữ token gốc khi căn khoảng trắng và xuống dòng. |
 | `--validate` | Bật bước kiểm tra của formatter. Dùng sau `--preserve-tokens`. |
 | `--require-right-way` | Yêu cầu layout từ Right Way. Dùng sau `--preserve-tokens`, thay cho `--validate`. |
-| `--dialects` | Liệt kê dialect được hỗ trợ. |
+| `--dialects` | Liệt kê đúng hai tên `postgres`, `tsql` theo thứ tự này. |
 | `--help`, `-h` | Hiển thị hướng dẫn. |
 
 ```powershell
@@ -39,6 +39,8 @@ dotnet $format --dialects
 Với PostgreSQL, cả chế độ mặc định và chế độ giữ token chỉ thay khoảng trắng được phép. Formatter giữ nguyên keyword, identifier, literal, comment, toán tử và cú pháp ép kiểu `CAST` hoặc `::`. Thân hàm và `DO` trong dollar-quote được giữ nguyên.
 
 PostgreSQL `--validate` kiểm tra ranh giới token, dấu phân cách SQL và việc bảo toàn đầu ra. Tùy chọn này không kiểm tra toàn bộ cú pháp PostgreSQL hoặc kết quả thực thi trên DB. Dữ liệu `COPY` nội tuyến và các khối lệnh psql không được định dạng lại.
+
+Tên dialect rỗng, có khoảng trắng bao quanh hoặc ngoài danh sách trên bị từ chối với mã thoát `2` và stdout rỗng. Grammar có sẵn cho một dialect khác không có nghĩa công cụ hỗ trợ dialect đó.
 
 ## Chuyển log thành SQL
 
@@ -73,11 +75,13 @@ Converter chỉ có quy tắc chuyển giá trị cho T-SQL. Đổi dialect củ
 
 Ứng dụng kiểm tra lại vùng chọn và tab trước khi dán kết quả. Nếu công cụ báo lỗi hoặc vùng chọn đã đổi, ứng dụng dừng xử lý. Mỗi CLI có thời hạn 20 giây.
 
+Formatter, completion và schema hỗ trợ T-SQL và PostgreSQL. Schema giữ cặp SSMS/T-SQL và DBeaver/PostgreSQL. DBeaver trả tên chuẩn `postgres` cho driver PostgreSQL và từ chối driver chưa được hỗ trợ trước khi lấy vùng chọn qua clipboard. Completion không trả gợi ý cho dialect chưa được hỗ trợ.
+
 ## Phát triển formatter
 
 PostgreSQL dùng formatter riêng trong `src/Zea.SqlFormat/Postgres`, giữ nguyên token và chỉ sửa khoảng trắng được phép. Nếu không xác định được ranh giới chuỗi do thiếu thông tin cấu hình session, formatter giữ nguyên input.
 
-Các dialect khác dùng lexer ANTLR của DBeaver, grammar SELECT port từ SQLFluff và grammar DBeaver đầy đủ. Các parser tạo cùng mô hình segment để áp dụng layout Right Way.
+T-SQL dùng lexer ANTLR của DBeaver, grammar SELECT port từ SQLFluff và grammar DBeaver đầy đủ. Các parser tạo cùng mô hình segment để áp dụng layout Right Way. `src/Zea.SqlFormat/Dialects` tập trung tên chuẩn, tên thay thế và khả năng hỗ trợ từng thao tác.
 
 ### Cập nhật grammar
 

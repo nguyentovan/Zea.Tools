@@ -143,6 +143,10 @@ try
     Check(Directory.GetFiles(directory, "*.json") is [var firstFile] &&
         System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(firstFile), "^server_Catalog_[a-f0-9]{12}\\.json$"), "One readable server/database file with a collision suffix is created.");
     Check(cache.GetSnapshot(editor with { EditorIdentity = "tabB", Text = "" })?.Relations.Count == 500, "Another tab with matching server, database, and principal reuses the saved catalog.");
+    foreach (var dialect in new[] { "TSQL", "sqlserver", "MSSQL", "t-sql" })
+        Check(cache.GetSnapshot(editor with { Dialect = dialect })?.Relations.Count == 500, "SQL Server aliases reuse the canonical schema engine.");
+    foreach (var dialect in new[] { "mysql", " tsql", "", "postgres" })
+        Check(cache.GetSnapshot(editor with { Dialect = dialect }) is null, "Unsupported or different dialects cannot reuse a SQL Server catalog.");
     Check(cache.GetSnapshot(editor with { PrincipalHint = "other_login" }) is null && cache.GetSnapshot(editor with { PrincipalHint = null }) is null,
         "A different or unknown login cannot receive the file's catalog.");
     Check(cache.GetSnapshot(editor with { ServerHint = "other" }) is null && cache.GetSnapshot(editor with { DatabaseHint = "Other" }) is null,

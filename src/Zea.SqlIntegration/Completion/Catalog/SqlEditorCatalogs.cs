@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Zea.SqlFormat.Completion;
+using Zea.SqlFormat.Dialects;
 
 namespace Zea.SqlIntegration.Completion;
 
@@ -120,7 +121,8 @@ public sealed class SqlEditorCatalogs
     }
 
     private static bool PrincipalMatches(SqlEditorSnapshot editor, SqlCatalogIdentity identity) =>
-        editor.Dialect is "postgres" or "postgresql" && string.IsNullOrWhiteSpace(editor.PrincipalHint) ||
+        SqlDialectRegistry.TryResolve(editor.Dialect, out var dialect) && dialect.Schema &&
+        dialect.Id == SqlDialectId.Postgres && string.IsNullOrWhiteSpace(editor.PrincipalHint) ||
         string.Equals(identity.OriginalLogin, editor.PrincipalHint, StringComparison.Ordinal);
 
     private static void Validate(SqlVerifiedCatalog catalog)
@@ -135,11 +137,12 @@ public sealed class SqlEditorCatalogs
 
     private static ConnectionKey? Key(SqlEditorSnapshot editor)
     {
-        if (string.IsNullOrWhiteSpace(editor.ServerHint) || string.IsNullOrWhiteSpace(editor.DatabaseHint)) return null;
-        return editor.Dialect switch
+        if (string.IsNullOrWhiteSpace(editor.ServerHint) || string.IsNullOrWhiteSpace(editor.DatabaseHint) ||
+            !SqlDialectRegistry.TryResolve(editor.Dialect, out var dialect) || !dialect.Schema) return null;
+        return dialect.Id switch
         {
-            "tsql" when !string.IsNullOrWhiteSpace(editor.PrincipalHint) => new("tsql", editor.ServerHint, editor.DatabaseHint),
-            "postgres" or "postgresql" when editor.PortHint is >= 1 and <= 65535 => new("postgres",
+            SqlDialectId.Tsql when !string.IsNullOrWhiteSpace(editor.PrincipalHint) => new("tsql", editor.ServerHint, editor.DatabaseHint),
+            SqlDialectId.Postgres when editor.PortHint is >= 1 and <= 65535 => new("postgres",
                 editor.ServerHint + ":" + editor.PortHint.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), editor.DatabaseHint),
             _ => null
         };

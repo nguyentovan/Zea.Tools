@@ -108,7 +108,7 @@ if ($resolve.Status -ne 'PASS') { throw 'Could not resolve formatter TargetPath.
 $formatter = [IO.Path]::ChangeExtension(([IO.File]::ReadAllText($resolve.Stdout)).Trim(), '.exe')
 $checks = [Collections.Generic.List[object]]::new()
 $checks.Add((New-Check 'solution-build' 'always' 'dotnet' @('build', 'Zea.Tweakr.slnx', '-c', $Configuration, '-m:1', '-p:UseSharedCompilation=false', '-p:NuGetAudit=false') -Required @('Zea.Tweakr.slnx') -DependsOn @()))
-$checks.Add((New-Check 'format-fixtures' 'core' 'dotnet' @('run', '--project', 'scripts/SqlFormatChecks', '-c', $Configuration, '-p:NuGetAudit=false', '-p:UseSharedCompilation=false', '--', '--formatter', $formatter, '--fixtures', $FixturesPath, '--report', (Join-Path $OutputDirectory 'format-fixtures.json')) -Required @('scripts/SqlFormatChecks/SqlFormatChecks.csproj', $FixturesPath)))
+$checks.Add((New-Check 'format-fixtures' 'core' 'dotnet' @('run', '--project', 'scripts/SqlFormatChecks', '-c', $Configuration, '-p:NuGetAudit=false', '-p:UseSharedCompilation=false', '--', '--formatter', $formatter, '--fixtures', $FixturesPath, '--check-selectors', 'true', '--report', (Join-Path $OutputDirectory 'format-fixtures.json')) -Required @('scripts/SqlFormatChecks/SqlFormatChecks.csproj', $FixturesPath)))
 foreach ($entry in @(
     @('completion', 'core', 'CompletionChecks'), @('grammar', 'core', 'CompletionGrammarChecks'),
     @('policy', 'core', 'CompletionPolicyChecks'), @('prediction', 'core', 'CompletionPredictionChecks'),

@@ -1,4 +1,24 @@
+using Zea.SqlIntegration;
 using Zea.SqlIntegration.Completion;
+
+foreach (var (expected, drivers) in new (string, string[])[]
+{
+    ("tsql", ["SQL Server", "MS SQL Server", "Microsoft SQL Server", "Azure SQL Server", "SQL Server (deprecated)",
+        "Azure SQL Server (deprecated)", "SQL Server (old driver, MS)", "SQL Server (old driver, jTDS)"]),
+    ("postgres", ["PostgreSQL", "PostgreSQL (old)", "Google Cloud SQL - PostgreSQL"])
+})
+    foreach (var driver in drivers)
+    {
+        Require(DBeaverSqlDialect.Parse("Type: " + driver) == expected, "Supported driver must resolve to its canonical dialect.");
+        Require(DBeaverSqlDialect.Parse("Connection: fixture\r\nType: \tGroup / Nested / " + driver.ToUpperInvariant() + "  \r\nDatabase: db") == expected,
+            "Driver recognition must retain metadata trimming, case folding and the final segment rule.");
+    }
+foreach (var help in new[] { "", "Connection: fixture", "Type: \t\r\n", "Type: Unknown Driver", "Type: MySQL",
+    "Type: MySQL 5 (legacy)", "Type: Oracle", "Type: SQLite", "Type: Apache Hive", "Type: Google BigQuery" })
+{
+    try { DBeaverSqlDialect.Parse(help); throw new Exception("Unsupported or missing driver metadata was accepted."); }
+    catch (InvalidOperationException) { }
+}
 
 var actual = DBeaverConnectionContext.Parse("Script: /General/Scripts/Script.sql\nConnection: postgres\nType: PostgreSQL\nURL: jdbc:postgresql://localhost:5432/postgres\nDatabase: zea_pg_hospital_port\nSchema: public");
 Require(actual.Database == "zea_pg_hospital_port" && actual.Schema == "public", "Selected database must take precedence over JDBC URL database.");

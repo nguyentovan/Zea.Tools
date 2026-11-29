@@ -84,12 +84,23 @@ foreach (var dialect in new[] { "tsql", "postgres" })
 }
 Check("tsql enables TOP", Inspect("SELECT |", "tsql").ExpectedWords.Contains("TOP"));
 Check("postgres excludes TOP", !Inspect("SELECT |", "postgres").ExpectedWords.Contains("TOP"));
-Check("postgres alias normalizes", Inspect("SELECT * FROM person ORDER |", "postgresql").ExpectedWords.SequenceEqual(["BY"]));
-Check("SQL Server alias normalizes", Inspect("SELECT * FROM person ORDER |", "mssql").ExpectedWords.SequenceEqual(["BY"]));
+foreach (var dialect in new[] { "tsql", "sqlserver", "mssql", "t-sql", "postgres", "postgresql", "pgsql" })
+    foreach (var selector in new[] { dialect, dialect.ToUpperInvariant() })
+        Exact("alias resolves", "SELECT * FROM person ORDER |", ["BY"], selector);
+foreach (var selector in new[] { "", " ", " tsql", "postgres ", "mysql", "oracle", "sqlite", "ansi", "zea-unsupported" })
+{
+    Check("unsupported inspection is unavailable " + selector,
+        ReferenceEquals(Inspect("SELECT * FROM person ORDER |", selector), CompletionGrammarInspection.Unavailable));
+    using var canceled = new CancellationTokenSource();
+    canceled.Cancel();
+    Throws<ArgumentOutOfRangeException>("unsupported invalid caret precedes cancellation", () => CompletionGrammarInspector.Inspect("SELECT", -1, selector, canceled.Token));
+    Throws<OperationCanceledException>("unsupported cancellation precedes fallback", () => CompletionGrammarInspector.Inspect("SELECT", 6, selector, canceled.Token));
+}
 Check("caret between surrogate code units falls back", !CompletionGrammarInspector.Inspect("/*\U0001F600*/", 3).IsReliable);
 Throws<ArgumentOutOfRangeException>("negative caret", () => CompletionGrammarInspector.Inspect("SELECT", -1));
 Throws<ArgumentOutOfRangeException>("past end caret", () => CompletionGrammarInspector.Inspect("SELECT", 7));
 Throws<ArgumentNullException>("null text", () => CompletionGrammarInspector.Inspect(null!, 0));
+Throws<ArgumentNullException>("null dialect precedes invalid caret", () => CompletionGrammarInspector.Inspect("SELECT", -1, null!));
 var concurrentErrors = new System.Collections.Concurrent.ConcurrentQueue<string>();
 Parallel.For(0, 32, index =>
 {

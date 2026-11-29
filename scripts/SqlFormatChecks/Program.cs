@@ -12,7 +12,7 @@ internal static class Program
     {
         if (args is ["--help"])
         {
-            Console.WriteLine("SqlFormatChecks --formatter <exe|dll> --report <new-file> [--fixtures <json>]");
+            Console.WriteLine("SqlFormatChecks --formatter <exe|dll> --report <new-file> [--fixtures <json>] [--check-selectors true|false]");
             return 0;
         }
 
@@ -30,6 +30,8 @@ internal static class Program
             if (File.Exists(reportPath)) throw new ArgumentException("Use a new report path.");
             var formatter = Path.GetFullPath(options["--formatter"]);
             if (!File.Exists(formatter)) throw new FileNotFoundException("Formatter not found.", formatter);
+            var selectorChecks = options.TryGetValue("--check-selectors", out var checkSelectors) && bool.Parse(checkSelectors)
+                ? await CheckSelectors(formatter, cancellation.Token) : 0;
             var fixturesPath = Path.GetFullPath(options.GetValueOrDefault("--fixtures") ?? Path.Combine(AppContext.BaseDirectory, "fixtures.json"));
             var fixtureBytes = await File.ReadAllBytesAsync(fixturesPath, cancellation.Token);
             var fixtures = JsonSerializer.Deserialize<FormatCase[]>(fixtureBytes, Json) ?? [];
@@ -68,7 +70,7 @@ internal static class Program
             await WriteReport(reportPath, new { SchemaVersion = 1, Status = status, Formatter = formatter,
                 FormatterSha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(formatter))),
                 Fixtures = fixturesPath, FixturesSha256 = Convert.ToHexString(SHA256.HashData(fixtureBytes)),
-                Cases = results, CompletedCases = results.Count, ExpectedCases = fixtures.Length,
+                SelectorChecks = selectorChecks, Cases = results, CompletedCases = results.Count, ExpectedCases = fixtures.Length,
                 TimingScope = "Cold executable wall time including process launch, stdin, stdout, stderr and exit. Repeat checks are untimed validation." });
             Console.WriteLine($"{status} {results.Count} format fixtures. Report {reportPath}");
             return status == "PASS" ? 0 : 1;
@@ -88,12 +90,53 @@ internal static class Program
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < args.Length; i += 2)
         {
-            if (i + 1 >= args.Length || args[i] is not ("--formatter" or "--report" or "--fixtures") ||
+            if (i + 1 >= args.Length || args[i] is not ("--formatter" or "--report" or "--fixtures" or "--check-selectors") ||
                 !options.TryAdd(args[i], args[i + 1])) throw new ArgumentException("Invalid or duplicate option. Use --help.");
         }
         if (!options.ContainsKey("--formatter") || !options.ContainsKey("--report"))
             throw new ArgumentException("--formatter and --report are required.");
         return options;
+    }
+
+    private static async Task<int> CheckSelectors(string formatter, CancellationToken cancellation)
+    {
+        var discovery = await Invoke(formatter, ["--dialects"], [], cancellation);
+        var expectedNames = Utf8.GetBytes("postgres" + Environment.NewLine + "tsql" + Environment.NewLine);
+        if (discovery.Failure is not null || discovery.ExitCode != 0 || discovery.Stderr.Length != 0 ||
+            !discovery.Stdout.AsSpan().SequenceEqual(expectedNames))
+            throw new InvalidOperationException("--dialects must list exactly postgres then tsql.");
+        var checks = 1;
+        foreach (var mode in new string[][] { [], ["--preserve-tokens"], ["--preserve-tokens", "--validate"], ["--preserve-tokens", "--require-right-way"] })
+        {
+            foreach (var (canonical, selectors) in new (string, string[])[]
+            {
+                ("tsql", ["tsql", "sqlserver", "mssql", "t-sql"]),
+                ("postgres", ["postgres", "postgresql", "pgsql"])
+            })
+            {
+                var expected = await Invoke(formatter, ["--dialect", canonical, ..mode], Utf8.GetBytes("select 1,2;"), cancellation);
+                if (expected.Failure is not null || expected.ExitCode != 0 || expected.Stdout.Length == 0 || expected.Stderr.Length != 0)
+                    throw new InvalidOperationException("Canonical selector failed in mode " + string.Join(' ', mode));
+                foreach (var selector in selectors.SelectMany(s => new[] { s, s.ToUpperInvariant() }))
+                {
+                    var result = await Invoke(formatter, ["--dialect", selector, ..mode], Utf8.GetBytes("select 1,2;"), cancellation);
+                    if (result.Failure is not null || result.ExitCode != 0 || result.Stderr.Length != 0 ||
+                        !result.Stdout.AsSpan().SequenceEqual(expected.Stdout))
+                        throw new InvalidOperationException("Alias output differs for " + selector + " " + string.Join(' ', mode));
+                    checks++;
+                }
+            }
+            foreach (var selector in new[] { "", " ", " tsql", "postgres ", "mysql", "oracle", "sqlite", "ansi", "zea-unsupported" })
+            {
+                var result = await Invoke(formatter, ["--dialect", selector, ..mode], Utf8.GetBytes("select 1,2;"), cancellation);
+                if (result.Failure is not null || result.ExitCode != 2 || result.Stdout.Length != 0 ||
+                    !Utf8.GetString(result.Stderr).Contains("Unsupported SQL dialect", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Unsupported selector must exit 2 with empty stdout for '" + selector + "'.");
+                checks++;
+            }
+        }
+        Console.WriteLine($"PASS {checks} CLI selector checks.");
+        return checks;
     }
 
     private static void Validate(FormatCase[] fixtures)

@@ -1,3 +1,5 @@
+using Zea.SqlFormat.Dialects;
+
 namespace Zea.SqlFormat.Completion;
 
 public sealed class PreparedCompletion
@@ -67,7 +69,8 @@ public sealed class PreparedCompletion
         ArgumentNullException.ThrowIfNull(current.Text);
         rawWord = "";
         caretInWord = 0;
-        if (!CanRefilter || !string.Equals(current.Dialect, Source.Dialect, StringComparison.OrdinalIgnoreCase) ||
+        if (!CanRefilter || !SqlDialectRegistry.TryResolve(Source.Dialect, out var sourceDialect) ||
+            !SqlDialectRegistry.TryResolve(current.Dialect, out var currentDialect) || sourceDialect.Id != currentDialect.Id ||
             current.CaretOffset < Span.Start || current.CaretOffset > current.Text.Length) return false;
         var tailLength = Source.Text.Length - Span.End;
         var wordLength = current.Text.Length - Span.Start - tailLength;

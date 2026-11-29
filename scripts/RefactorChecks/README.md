@@ -26,6 +26,7 @@ Each new output directory contains report.json, source fingerprints, command arg
 While checks run, report.json has Status RUNNING, Complete false, and an OutcomeSoFar field. A final PASS, FAIL or BLOCKED has Complete true. Require both Complete true and Status PASS before accepting a run.
 Command stdout and stderr stream to separate files and the console while the child runs. Every copied chunk is flushed. Existing command artifact paths fail before the command starts.
 Format observations retain raw stdout and stderr bytes separately. T-SQL normal formatting uses the platform newline and a trailing newline. The expectation declares that policy. Actual output is never trimmed or normalized by the check.
+The format-fixtures step enables --check-selectors true to verify the current dialect policy. Direct SqlFormatChecks calls default to fixture checks alone so older formatter captures remain comparable. Measure.ps1 keeps that default.
 Headless PowerShell checks initialize input, output and pipeline encoding to UTF-8 before invoking the original script. This prevents the console OEM code page from misdecoding Unicode output from the formatter.
 Each check runs in a dedicated helper process with a Windows kill-on-close job. Its descendants remain owned even after the immediate child exits. The job handle lasts until the helper process exits, after its report is written. See the Windows [job objects documentation](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects).
 

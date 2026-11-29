@@ -22,8 +22,12 @@ internal static class PostgreSqlCacheChecks
             check(cache.GetSnapshot(origin with { EditorIdentity = "another-tab", Text = "", SchemaHint = "other_schema" }) is { } snapshot &&
                 snapshot.Relations.Count == catalog.Snapshot.Relations.Count && snapshot.SearchPath!.SequenceEqual(catalog.Snapshot.SearchPath!),
                 "A matching PostgreSQL tab reuses the complete catalog and captured search path.");
-            check(cache.GetSnapshot(origin with { Dialect = "postgres" }) is not null,
-                "Both PostgreSQL editor dialect aliases map to the same postgres catalog engine.");
+            foreach (var dialect in new[] { "postgres", "POSTGRESQL", "PgSql" })
+                check(cache.GetSnapshot(origin with { Dialect = dialect }) is not null,
+                    "PostgreSQL editor aliases map to the same postgres catalog engine.");
+            foreach (var dialect in new[] { "mysql", " postgres", "", "tsql" })
+                check(cache.GetSnapshot(origin with { Dialect = dialect }) is null,
+                    "Unsupported or different dialects cannot reuse a PostgreSQL catalog.");
             check(cache.GetSnapshot(origin with { PrincipalHint = catalog.Identity.OriginalLogin }) is not null &&
                 cache.GetSnapshot(origin with { PrincipalHint = "different-known-login" }) is null,
                 "A known PostgreSQL principal hint retains the original-login guard.");

@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Zea.SqlFormat.Completion;
+using Zea.SqlFormat.Dialects;
 using Zea.SqlIntegration;
 using Zea.SqlIntegration.Completion;
 
@@ -550,7 +551,8 @@ internal sealed class SqlCompletionController : IDisposable
         var empty = SqlCatalogSnapshot.Empty with
         {
             Database = snapshot.DatabaseHint ?? "",
-            DefaultSchema = snapshot.SchemaHint ?? (snapshot.Dialect is "postgres" or "postgresql" ? "public" : "dbo")
+            DefaultSchema = snapshot.SchemaHint ?? (SqlDialectRegistry.TryResolve(snapshot.Dialect, out var dialect) &&
+                dialect.Id == SqlDialectId.Postgres ? "public" : "dbo")
         };
         return _catalogs.GetSnapshot(snapshot) ?? empty;
     }

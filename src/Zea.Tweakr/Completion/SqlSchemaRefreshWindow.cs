@@ -31,7 +31,7 @@ internal sealed class SqlSchemaRefreshWindow : Window
         Foreground = Brush.Parse("#17202C");
 
         var content = new StackPanel { Spacing = 10 };
-        content.Children.Add(new TextBlock { Text = "Đang cập nhật schema", FontSize = 14, FontWeight = FontWeight.SemiBold });
+        content.Children.Add(new TextBlock { Text = "Đang cập nhật cache schema", FontSize = 14, FontWeight = FontWeight.SemiBold });
         _stage.FontSize = 12;
         _stage.Foreground = Brush.Parse("#35445B");
         content.Children.Add(_stage);

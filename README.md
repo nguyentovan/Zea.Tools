@@ -12,7 +12,7 @@ Bộ công cụ hỗ trợ thao tác trên Windows và xử lý SQL. Ứng dụn
 | **Ctrl+Space** | Mở gợi ý SQL trong SSMS hoặc DBeaver khi Sql Completion được bật. |
 | **Ctrl+K, Ctrl+R** | Lấy schema từ tab SSMS hoặc PostgreSQL trong DBeaver đang kết nối để cập nhật cache gợi ý. |
 
-Mở **Cài đặt** từ biểu tượng khay hệ thống để bật hoặc tắt từng chức năng. Với phím tắt SQL hai bước, giữ **Ctrl**, nhấn **K**, rồi nhấn **Y**, **G** hoặc **R**. Xem [hướng dẫn Sql Completion](docs/Zea.Tweakr.md#sql-completion) để cập nhật schema và chọn gợi ý.
+Mở **Cài đặt** từ biểu tượng khay hệ thống để bật hoặc tắt từng chức năng. Với phím tắt SQL hai bước, giữ **Ctrl**, nhấn **K**, rồi nhấn **Y**, **G** hoặc **R**. Xem [hướng dẫn Sql Completion](docs/Zea.Tweakr.md#sql-completion) để cập nhật cache schema và chọn gợi ý.
 
 Các công cụ `Zea.SqlFormat` và `Zea.SqlLogConvert` cũng có thể chạy độc lập qua dòng lệnh. Formatter hiện hỗ trợ T-SQL và PostgreSQL, không cần kết nối cơ sở dữ liệu. Các dialect khác chỉ được bổ sung sau khi có kiểm thử xác nhận.
 

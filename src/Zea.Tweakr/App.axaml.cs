@@ -265,7 +265,7 @@ public partial class App : Application
             var outcome = await completion.RefreshSchemaAsync(editor, _shutdown.Token, progress);
             if (outcome is SqlCatalogRefreshOutcome.Saved saved)
             {
-                message = $"Đã cập nhật schema {saved.Catalog.Identity.Database}. {saved.Catalog.Snapshot.Relations.Count} bảng và view.";
+                message = $"Đã cập nhật cache schema {saved.Catalog.Identity.Database}. {saved.Catalog.Snapshot.Relations.Count} bảng và view.";
                 notificationType = NotificationType.Success;
             }
             else if (outcome is SqlCatalogRefreshOutcome.Unavailable failure)
@@ -275,7 +275,7 @@ public partial class App : Application
         catch (Exception error)
         {
             SqlTrace.Log($"completion.schema.failed type={error.GetType().Name}");
-            message = "Không thể cập nhật schema. Cache trước vẫn được giữ.";
+            message = "Không thể cập nhật cache schema. Cache trước vẫn được giữ.";
             notificationType = NotificationType.Error;
         }
         finally
@@ -293,15 +293,15 @@ public partial class App : Application
     private static string SchemaFailureMessage(SqlCatalogCaptureFailure reason) => reason switch
     {
         SqlCatalogCaptureFailure.UnsupportedEditor or SqlCatalogCaptureFailure.UnsupportedTransport =>
-            "Chỉ hỗ trợ cập nhật schema từ tab SSMS hoặc PostgreSQL trong DBeaver đang kết nối.",
+            "Chỉ hỗ trợ cập nhật cache schema từ tab SSMS hoặc PostgreSQL trong DBeaver đang kết nối.",
         SqlCatalogCaptureFailure.ClipboardUnavailable =>
-            "Không thể chuẩn bị clipboard an toàn để cập nhật schema. Hãy sao chép văn bản thường rồi thử lại. Cache trước vẫn được giữ.",
+            "Không thể chuẩn bị clipboard an toàn để cập nhật cache schema. Hãy sao chép văn bản thường rồi thử lại. Cache trước vẫn được giữ.",
         SqlCatalogCaptureFailure.CleanupIncomplete =>
-            "Đã dừng cập nhật schema. Kiểm tra tab truy vấn tạm của Zea còn mở. Cache trước vẫn được giữ.",
+            "Đã dừng cập nhật cache schema. Kiểm tra tab truy vấn tạm của Zea còn mở. Cache trước vẫn được giữ.",
         SqlCatalogCaptureFailure.StaleContext or SqlCatalogCaptureFailure.InheritedContextMismatch =>
             "Ngữ cảnh kết nối đã thay đổi. Giữ tab truy vấn hiện tại rồi nhấn Ctrl+K,R để thử lại.",
         SqlCatalogCaptureFailure.CatalogTooLarge => "Schema vượt giới hạn đọc. Cache trước vẫn được giữ.",
-        SqlCatalogCaptureFailure.PersistenceFailed => "Không thể lưu file schema. Cache trước vẫn được giữ.",
+        SqlCatalogCaptureFailure.PersistenceFailed => "Không thể lưu file cache schema. Cache trước vẫn được giữ.",
         SqlCatalogCaptureFailure.TimedOut => "Đọc schema quá thời gian chờ. Cache trước vẫn được giữ.",
         _ => "Không đọc được schema đầy đủ. Cache trước vẫn được giữ."
     };

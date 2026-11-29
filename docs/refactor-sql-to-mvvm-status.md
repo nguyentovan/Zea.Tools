@@ -1,0 +1,94 @@
+# Trạng thái refactor Zea.Tools từ lõi SQL đến MVVM
+
+Phạm vi chỉ gồm T-SQL và PostgreSQL. R00 đã có runner và baseline tự động trên bộ test hiện có.
+R00 được người dùng chấp nhận làm baseline có giới hạn theo [điều chỉnh gate](refactor-r00-gate-adjustment.md), chưa đạt toàn bộ checklist gốc. R01 đang thiết kế; R02 đến R11 chưa bắt đầu.
+
+## Đối chiếu kết quả R00
+
+| Kiểm tra | Kết quả | Bằng chứng cục bộ |
+| --- | --- | --- |
+| Runner đầy đủ | 18 PASS, 1 BLOCKED, Complete true, SourceChanged false | `.audit/refactor-sql-mvvm/R00/full-baseline-2/report.json` |
+| Corpus T-SQL | 3.250 case khớp kiểm tra và baseline đã lưu | `full-baseline-2/tsql-corpus.json` và stdout tương ứng |
+| Corpus PostgreSQL | 3.014 Ready case qua normal, desktop và repeat checks | `full-baseline-2/postgres-corpus.json` |
+| Lỗi nguồn PostgreSQL | 236 case sao chép riêng, không tính là format thành công | `full-baseline-2/postgres-corpus.json` |
+| Oracle PostgreSQL | 3.014 Ready case được xác minh, 474 focused checks qua | `full-baseline-2/postgres-oracle.json` |
+| Completion, grammar, policy, prediction, host, schema, native lease, startup, updater | Qua trong lần chạy đầy đủ | Các result và log trong `full-baseline-2` |
+| Kiểm tra sau tích hợp runner | 13 bước PASS, Complete true, SourceChanged false; gồm build, fixture, 10 suite và T-SQL CLI | `.audit/refactor-sql-mvvm/R00/primary-final-checks/report.json` (FullGroup false) |
+| Fixture format mới | 15 case so sánh byte UTF-8 và kiểm tra format lặp lại | `.audit/refactor-sql-mvvm/R00/primary-final-controls/valid.json` |
+| Negative controls | SQL expectation sai, tập rỗng và ID trùng bị từ chối | `.audit/refactor-sql-mvvm/R00/primary-final-controls/report.json` |
+| Runner controls | 12 trường hợp streaming, stale artifacts, process cleanup và provenance qua | `.audit/refactor-sql-mvvm/R00/primary-final-controls/runner/report.json` |
+| Capture sau tích hợp | Publish Release thật, có valid HEAD và source fingerprints ổn định | `.audit/refactor-sql-mvvm/R00/primary-final-capture/manifest.json` |
+| Hiệu năng | Calibration INCONCLUSIVE trên cùng production source | `.audit/refactor-sql-mvvm/R00/calibration-2/report.json` |
+| Baseline completion API | 84 lượt đo có kiểm tra kết quả cho 2 dialect, 3 API và 2 kích thước catalog; 198.982 call hoàn tất | `R00/runner-owner/.audit/sql-completion/R00-engine-summary.json` dưới audit root |
+| Probe completion sau tích hợp | VALIDATION_ONLY, Complete true, SourceChanged false; cả 4 fixture qua | `.audit/sql-completion/latency-R00-primary-validation/manifest.json` và `results.json` |
+| Full converter corpus | BLOCKED vì không có archive gốc | `full-baseline-2/report.json`, bước `tsql-full-regression` |
+| Converter assertions có sẵn | Script gốc in kết quả qua inline regression rồi dừng đúng chỗ thiếu archive; toàn script vẫn exit 1 | `.audit/refactor-sql-mvvm/R00/converter-available-diagnostic-2/stdout.log`, `stderr.log`, `result.json` |
+| Live editor acceptance và đủ metric trong kế hoạch | Chưa xác minh đầy đủ | Không có bằng chứng để đánh dấu hoàn thành |
+
+Các đường dẫn rút gọn bắt đầu bằng `full-baseline-2` nằm dưới `.audit/refactor-sql-mvvm/R00/`.
+Không đổi baseline SQL để làm test qua. Không tạo archive thay thế.
+Các lần chạy trước có lỗi runner vẫn được giữ lại để đối chiếu.
+
+## Phạm vi code đã chuẩn bị
+
+- `scripts/SqlFormatChecks` gọi executable thật, giữ output bytes, kiểm tra expected diagnostics và idempotence.
+- `scripts/RefactorChecks` chọn nhóm kiểm tra, lưu source fingerprints, trạng thái, argv và stdout, stderr.
+- PowerShell headless dùng UTF-8 trước khi nhận output từ CLI. Trạng thái expected native rejection được phân biệt với script failure.
+- Process helper dùng Windows lifetime job. Kết quả cleanup được quan sát sau helper exit, không khẳng định mọi process kết thúc cùng một thời điểm.
+- Capture kiểm tra source trước và sau publish. Measure từ chối tập không có công việc thành công và không công bố speedup từ calibration cùng source.
+- `scripts/CompletionLatencyChecks` đo riêng Complete, Prepare, TryFilter và current-thread allocations cho cả hai dialect. Output checksums nằm ngoài khoảng đo API.
+- Workflow PR chạy tập kiểm tra đã tracked. Báo cáo ghi FullGroup false, không thay cho corpus local bị gitignore.
+- Release checks được bổ sung PostgreSQL, alias và unsupported selector. Kiểm tra helper đã chạy, chưa phải bằng chứng portable package hoàn chỉnh.
+
+Không sửa thuật toán hoặc cấu trúc production trong `src` ở R00.
+Chưa push, mở PR hoặc merge. Nhánh cục bộ là `codex/refactor-r00`.
+
+## Điều kiện chuyển sang R01
+
+[Kế hoạch](refactor-sql-to-mvvm-plan.md) quy định phải có baseline green trước khi chuyển tiếp.
+Archive `tests/Zea.SqlLogConvert/tsql/ConvertCorpus.log.gz` không có trong bộ test mà người dùng hiện có.
+Gate đó vẫn BLOCKED. Bộ đo hiện tại cũng chưa chứng minh tất cả metric hoặc live acceptance của R00.
+
+Người dùng đã chấp nhận dùng toàn bộ formatter corpus và completion checks hiện có làm gate tự động để tiếp tục.
+Full converter corpus được hoãn và giữ là giới hạn chưa xác minh. Live và perf được thực hiện tại giai đoạn thay đổi luồng tương ứng theo tài liệu điều chỉnh gate.
+
+## Kiểm tra trong editor của session hiện tại
+
+Người dùng đã chấp nhận dùng phiên hiện tại với tab thử nghiệm mới thay cho profile/VM riêng.
+Quyền trong session này gồm Visual Studio build/debug, SSMS/DBeaver với SQL mẫu và truy vấn đọc trên database Zea thử nghiệm,
+khởi động/dừng bản app phục vụ kiểm tra và khôi phục tùy chọn tạm đổi. Không bao gồm sửa schema/dữ liệu, cài phần mềm, publish hoặc merge.
+
+App Release được chạy ở PID 26376. Tab mới `SQLQuery2.sql` trong SSMS chứa SQL mẫu, chưa thực thi.
+Tab này đã lưu thành `R00/live-current-session/ssms-format.sql`. DBeaver có tab mới `Script-31` cho mẫu format.
+Ảnh `R00/live-current-session/ssms-format-observed.png` cho thấy input vẫn chưa format; không phải bằng chứng format PASS.
+Hotkey production phân biệt injected input và chỉ cho schema chord ở nhánh đó.
+Phím giả lập từ driver không gọi được format, nên bước hotkey format cần phím trực tiếp của người dùng hoặc driver phần cứng phù hợp.
+Không sửa production để bỏ qua điều kiện này.
+
+`initial.json` của live evidence đọc nhầm LocalAppData bị sandbox chuyển hướng.
+`desktop-profile-before-ui.json` và `settings-before-ui.json` là bản chụp profile desktop thật trước khi nhập SQL mẫu.
+Chưa có kết luận clipboard, focus, native preference restoration hoặc shutdown PASS cho lần thử này.
+Người dùng đã format và lưu cả hai mẫu. `saved-format-verification.json` xác nhận nội dung hai file, kết quả CLI và format lặp lại theo kỳ vọng riêng của editor.
+DBeaver trả buffer LF qua UIA nhưng lưu file CRLF. Kiểm tra đầu tiên giả định hai biểu diễn phải giống byte đã FAIL và được giữ ở `saved-format-verification-initial.json`; kiểm tra sau tách rõ kỳ vọng, không chuẩn hóa nội dung thực tế.
+App thử nghiệm đã dừng bằng kết thúc tiến trình sở hữu đã xác minh PID, start time và đường dẫn. Đây không phải bằng chứng graceful shutdown.
+Probe recovery đầu tiên chưa xác minh được và giữ lease. Sau khi đưa SSMS vào focus, probe sản phẩm xác nhận native preference đã khôi phục và journal có danh sách lease rỗng. Hash settings không đổi. Xem `native-restore-probe-focused.log` và `post-restore-focused-state.json`.
+Hai tab thử format đã đóng sau khi lưu; SSMS trở về `SQLQuery1.sql` và DBeaver trở về `Script-30`. Không xóa file thử đã lưu.
+
+Một smoke test completion PostgreSQL đã qua trong tab mới `Script-32`.
+Popup trả cột `Patient Id` từ derived table, Tab chèn chính xác quoted identifier và editor giữ focus.
+Report, ảnh popup, nội dung trước/sau và ảnh kết quả nằm tại `R00/live-current-session/dbeaver-completion-*`.
+Script đã lưu và tab thử completion đã đóng; tab ban đầu `Script-30` không bị sửa.
+Kết quả này không thay cho toàn bộ live gate hoặc số đo input-to-popup.
+
+## Đọc bằng chứng đúng phiên bản
+
+Mỗi report ghi hash hoặc snapshot liên quan. Báo cáo trước khi runner đổi source không chứng minh đúng từng byte của runner mới.
+Corpus SQL là bằng chứng cho formatter production chưa thay đổi. Runner được kiểm tra riêng bằng controls.
+Các sửa cuối cùng về test exit code và bounded process wait đã qua `primary-final-controls`.
+Lần này gọi harness bằng footer truyền LASTEXITCODE giống GitHub Actions và kết thúc exit 0.
+Kiểm tra âm cố tình in FAIL trong log nhưng toàn bộ mutation controls PASS; đó là hành vi được kiểm chứng.
+Baseline completion API chạy trong worktree riêng, production source khớp văn bản với primary nhưng có khác biệt CRLF/LF được ghi riêng.
+Artifact timing `latency-R00-baseline-v1` giữ đủ 81 file input và raw hash trước lần sửa guard allocation cuối.
+Source probe cuối đã qua `latency-R00-validation-final-v2`; validation cho phép allocation bằng 0 và không đặt budget mới cho engine.
+Kết quả timing vẫn INCONCLUSIVE, chưa so candidate/trunk, chưa profile limiter và chưa đo popup hoặc lifecycle.
+Decision trail append-only nằm tại `.audit/refactor-sql-mvvm/decisions.tsv`.

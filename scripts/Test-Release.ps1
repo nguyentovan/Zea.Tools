@@ -35,7 +35,7 @@ function Require-ReadyToRun([IO.Stream] $Stream, [string] $Name) {
     }
 }
 
-function Invoke-SqlTool([string] $Name, [string[]] $Arguments, [string] $InputText) {
+function Invoke-SqlTool([string] $Name, [string[]] $Arguments, [string] $InputText, [int] $ExpectedExitCode = 0) {
     $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $PublishDirectory "$Name.exe"))
     $start.WorkingDirectory = [IO.Path]::GetFullPath($PublishDirectory)
     $start.UseShellExecute = $false
@@ -56,7 +56,13 @@ function Invoke-SqlTool([string] $Name, [string[]] $Arguments, [string] $InputTe
         }
         $output = $outputTask.GetAwaiter().GetResult()
         $errorText = $errorTask.GetAwaiter().GetResult()
-        if ($process.ExitCode -ne 0) { throw "$Name failed with exit code $($process.ExitCode): $errorText" }
+        if ($process.ExitCode -ne $ExpectedExitCode) { throw "$Name failed with exit code $($process.ExitCode): $errorText" }
+        if ($ExpectedExitCode -ne 0) {
+            if ($output.Length -ne 0 -or [string]::IsNullOrWhiteSpace($errorText)) {
+                throw "$Name must reject the request using stderr without SQL output."
+            }
+            return $errorText
+        }
         if ([string]::IsNullOrWhiteSpace($output)) { throw "$Name returned no output." }
         return $output
     } finally {
@@ -98,6 +104,16 @@ foreach ($name in @('Zea.Tweakr', 'Zea.SqlFormat', 'Zea.SqlLogConvert')) {
 
 $formatted = Invoke-SqlTool 'Zea.SqlFormat' @('--dialect', 'tsql') 'select 1 as value'
 if ($formatted -notmatch '(?is)SELECT\s+1\s+AS\s+value') { throw 'Published formatter did not format the sample SQL.' }
+$postgres = Invoke-SqlTool 'Zea.SqlFormat' @('--dialect', 'postgres') 'select 1,2;'
+if ($postgres -cne "select 1`n    ,2;") { throw 'Published PostgreSQL formatter changed the expected layout.' }
+$postgresAlias = Invoke-SqlTool 'Zea.SqlFormat' @('--dialect', 'postgresql') 'select 1,2;'
+if ($postgresAlias -cne $postgres) { throw 'Published PostgreSQL alias does not use the same formatter.' }
+$dialects = Invoke-SqlTool 'Zea.SqlFormat' @('--dialects') ''
+if ('tsql' -cnotin ($dialects -split '\r?\n') -or 'postgres' -cnotin ($dialects -split '\r?\n')) {
+    throw 'Published formatter does not advertise the two verified dialects.'
+}
+$rejected = Invoke-SqlTool 'Zea.SqlFormat' @('--dialect', 'zea-unsupported') 'select 1;' -ExpectedExitCode 2
+if ($rejected -notmatch 'Unsupported SQL dialect') { throw 'Published formatter did not reject an unsupported selector.' }
 $converted = Invoke-SqlTool 'Zea.SqlLogConvert' @() "PreparedStatement: [select @param0 as value]`nParameters: [@param0=[VALUE,7]]`nTypes: [@param0=[Int32, System.Int32]]"
 if ($converted -notmatch '(?is)select\s+7\s+as\s+value') { throw 'Published log converter did not substitute the sample parameter.' }
 

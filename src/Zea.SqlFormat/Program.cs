@@ -1,4 +1,5 @@
 using System.Text;
+using Zea.SqlFormat.Dialects;
 
 namespace Zea.SqlFormat;
 
@@ -34,7 +35,8 @@ internal static class Program
 
             if (listDialects)
             {
-                var dialects = SqlFormatter.GetDialects();
+                var dialects = SqlDialectRegistry.All.Where(d => d.Formatting).Select(d => d.Name)
+                    .Order(StringComparer.Ordinal);
                 foreach (var label in dialects)
                 {
                     Console.WriteLine(label);
@@ -43,16 +45,10 @@ internal static class Program
                 return 0;
             }
 
-            var dialect = args[1].ToLowerInvariant();
-            if (dialect == "postgresql")
-            {
-                dialect = "postgres";
-            }
-
             var sql = Console.In.ReadToEnd();
             var formattedSql = preserveTokens
-                ? SqlFormatter.FormatPreservingTokens(sql, dialect, validate, requireRightWay)
-                : SqlFormatter.FormatSql(sql, dialect);
+                ? SqlFormatter.FormatPreservingTokens(sql, args[1], validate, requireRightWay)
+                : SqlFormatter.FormatSql(sql, args[1]);
 
             Console.Write(formattedSql);
             return 0;

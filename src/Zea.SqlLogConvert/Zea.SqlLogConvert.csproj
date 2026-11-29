@@ -11,7 +11,7 @@
   <ItemGroup>
     <PackageVersion Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="170.191.0" />
     <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
-    <None Include="../Zea.SqlFormat/licenses/ScriptDom.txt" Link="licenses/ScriptDom.txt"
+    <None Include="../Zea.Sql.Core/licenses/ScriptDom.txt" Link="licenses/ScriptDom.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Remove="InitCodegraph.bat" />
   </ItemGroup>

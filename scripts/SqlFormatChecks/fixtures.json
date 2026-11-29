@@ -1,0 +1,118 @@
+[
+  {
+    "Id": "tsql/leading-comma",
+    "Dialect": "tsql",
+    "Mode": "normal",
+    "Input": "select 1,2",
+    "ExpectedOutput": "SELECT 1\n    ,2\n",
+    "UsePlatformNewlines": true
+  },
+  {
+    "Id": "tsql/keyword-standardization",
+    "Dialect": "tsql",
+    "Mode": "normal",
+    "Input": "select 1 from t join u on 1=1",
+    "ExpectedOutput": "SELECT 1\nFROM t\nINNER JOIN u ON 1 = 1\n",
+    "UsePlatformNewlines": true
+  },
+  {
+    "Id": "tsql/case-sensitive-column",
+    "Dialect": "tsql",
+    "Mode": "normal",
+    "Input": "select isnull(value, 0) from string_split('1,2', ',');",
+    "ExpectedOutput": "SELECT ISNULL(value, 0)\nFROM STRING_SPLIT('1,2', ',');\n",
+    "UsePlatformNewlines": true
+  },
+  {
+    "Id": "tsql/unicode-literal",
+    "Dialect": "tsql",
+    "Mode": "validate",
+    "Input": "SELECT N'Hoàng; -- O''Brien'",
+    "ExpectedOutput": "SELECT N'Hoàng; -- O''Brien'",
+    "PreservationReason": "Literal spelling, Unicode and embedded whitespace must survive the preserved-token route."
+  },
+  {
+    "Id": "tsql/astral-literal",
+    "Dialect": "tsql",
+    "Mode": "preserve",
+    "Input": "SELECT N'😀  x';",
+    "ExpectedOutput": "SELECT N'😀  x';",
+    "PreservationReason": "UTF-16 surrogate pairs and literal whitespace are protected."
+  },
+  {
+    "Id": "postgres/leading-comma",
+    "Dialect": "postgres",
+    "Mode": "normal",
+    "Input": "select a,b from t where a=1 and b=2;",
+    "ExpectedOutput": "select a\n    ,b\nfrom t\nwhere a = 1\n    and b = 2;"
+  },
+  {
+    "Id": "postgres/qualified-keyword",
+    "Dialect": "postgres",
+    "Mode": "validate",
+    "Input": "SELECT r.from, r.select, r.where FROM r;",
+    "ExpectedOutput": "SELECT r.from\n    ,r.select\n    ,r.where\nFROM r;"
+  },
+  {
+    "Id": "postgres/cte",
+    "Dialect": "postgres",
+    "Mode": "normal",
+    "Input": "with q as (select id,name from t) select id from q;",
+    "ExpectedOutput": "with q as (\n    select id\n        ,name\n    from t\n)\nselect id\nfrom q;"
+  },
+  {
+    "Id": "postgres/nested-select",
+    "Dialect": "postgres",
+    "Mode": "preserve",
+    "Input": "select q.id from (select id,name from t where id>0) q;",
+    "ExpectedOutput": "select q.id\nfrom (\n    select id\n        ,name\n    from t\n    where id > 0\n) q;"
+  },
+  {
+    "Id": "postgres/comment-anchors",
+    "Dialect": "postgres",
+    "Mode": "normal",
+    "Input": "-- own\nselect a,b -- tail\nfrom t;",
+    "ExpectedOutput": "-- own\nselect a\n    ,b -- tail\nfrom t;"
+  },
+  {
+    "Id": "postgres/opaque-body",
+    "Dialect": "postgres",
+    "Mode": "normal",
+    "Input": "do $$BEGIN  PERFORM  1; END$$ language plpgsql;",
+    "ExpectedOutput": "do $$BEGIN  PERFORM  1; END$$\nlanguage plpgsql;"
+  },
+  {
+    "Id": "postgres/ambiguous-backslash",
+    "Dialect": "postgres",
+    "Mode": "normal",
+    "Input": "select 'a\\'b'; select 1,2;",
+    "ExpectedOutput": "select 'a\\'b'; select 1,2;",
+    "PreservationReason": "The ordinary-string session setting is unknown; preserve ambiguous source."
+  },
+  {
+    "Id": "postgres/astral-literal",
+    "Dialect": "postgres",
+    "Mode": "normal",
+    "Input": "SELECT '😀  x';",
+    "ExpectedOutput": "SELECT '😀  x';",
+    "PreservationReason": "Literal bytes must not change."
+  },
+  {
+    "Id": "postgres/unclosed-dollar",
+    "Dialect": "postgres",
+    "Mode": "normal",
+    "Input": "do $tag$BEGIN END;",
+    "ExpectedOutput": "",
+    "ExpectedExitCode": 1,
+    "DiagnosticContains": "Unterminated dollar-quoted string"
+  },
+  {
+    "Id": "postgres/unclosed-comment",
+    "Dialect": "postgres",
+    "Mode": "validate",
+    "Input": "select 1 /* outer /* inner */",
+    "ExpectedOutput": "",
+    "ExpectedExitCode": 1,
+    "DiagnosticContains": "Unterminated block comment"
+  }
+]

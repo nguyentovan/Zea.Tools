@@ -1,15 +1,14 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
-using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace Zea.Tweakr;
 
 public partial class MainWindow : Window
 {
-    internal event Action<FeatureSettings>? SettingsSaved;
-    internal event Action? CheckForUpdatesRequested;
-    internal event Action? RestartForUpdateRequested;
+    internal MainWindowViewModel ViewModel => (MainWindowViewModel)DataContext!;
+    internal event EventHandler? ExitRequested;
 
     public MainWindow()
     {
@@ -22,20 +21,6 @@ public partial class MainWindow : Window
                 DismissSettingsToast();
             }
         };
-    }
-
-    internal void DisplaySettings(FeatureSettings settings)
-    {
-        ExplorerTabOption.IsChecked = settings.ExplorerTab;
-        SqlFormatOption.IsChecked = settings.SqlFormat;
-        SqlLogConvertOption.IsChecked = settings.SqlLogConvert;
-        StartWithWindowsOption.IsChecked = settings.StartWithWindows;
-    }
-
-    internal void ShowSettingsSaved()
-    {
-        var notification = new Notification("Đã lưu cài đặt.", string.Empty, NotificationType.Success, TimeSpan.FromSeconds(3));
-        ShowSettingsToast(notification);
     }
 
     internal void ShowSettingsSaveError(string message)
@@ -76,26 +61,6 @@ public partial class MainWindow : Window
         };
     }
 
-    internal void DisplayUpdate(AppUpdateStatus status)
-    {
-        Title = $"Zea.Tweakr · {status.CurrentVersion}";
-        CheckUpdateButton.Content = status.Phase switch
-        {
-            AppUpdatePhase.Checking => "Đang kiểm tra…",
-            AppUpdatePhase.Downloading => "Đang tải…",
-            _ => "Kiểm tra cập nhật"
-        };
-        CheckUpdateButton.IsEnabled = status.CanCheck;
-        RestartUpdateButton.IsVisible = status.CanRestart;
-        RestartUpdateButton.IsEnabled = status.CanRestart;
-    }
-
-    internal void SetUpdateActionsEnabled(bool enabled)
-    {
-        CheckUpdateButton.IsEnabled = enabled;
-        RestartUpdateButton.IsEnabled = enabled;
-    }
-
     private void ShowSettingsToast(Notification notification)
     {
         DismissSettingsToast();
@@ -117,36 +82,16 @@ public partial class MainWindow : Window
         if (args.CloseReason == WindowCloseReason.WindowClosing)
         {
             args.Cancel = true;
-            Hide();
+            if (ViewModel.CloseToTray)
+            {
+                Hide();
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(() => ExitRequested?.Invoke(this, EventArgs.Empty));
+            }
         }
 
         base.OnClosing(args);
-    }
-
-    private void SaveSettings(object? sender, RoutedEventArgs args)
-    {
-        var settings = new FeatureSettings
-        {
-            ExplorerTab = ExplorerTabOption.IsChecked == true,
-            SqlFormat = SqlFormatOption.IsChecked == true,
-            SqlLogConvert = SqlLogConvertOption.IsChecked == true,
-            StartWithWindows = StartWithWindowsOption.IsChecked == true
-        };
-        SettingsSaved?.Invoke(settings);
-    }
-
-    private void HideSettings(object? sender, RoutedEventArgs args)
-    {
-        Hide();
-    }
-
-    private void CheckForUpdates(object? sender, RoutedEventArgs args)
-    {
-        CheckForUpdatesRequested?.Invoke();
-    }
-
-    private void RestartForUpdate(object? sender, RoutedEventArgs args)
-    {
-        RestartForUpdateRequested?.Invoke();
     }
 }

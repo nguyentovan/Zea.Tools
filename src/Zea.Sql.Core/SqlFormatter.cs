@@ -1,3 +1,4 @@
+using Zea.SqlFormat.Dialects;
 using Zea.SqlFormat.Formatters.RightWay;
 using Zea.SqlFormat.Formatters.RightWay.ParseStructure;
 using Zea.SqlFormat.Formatters.RightWay.Parsers;
@@ -6,27 +7,16 @@ using Zea.SqlFormat.Parsing;
 
 namespace Zea.SqlFormat;
 
-internal static class SqlFormatter
+public static class SqlFormatter
 {
-    public static string[] GetDialects()
-    {
-        var dialects = new string[]
-        {
-            "ansi", "athena", "bigquery", "clickhouse", "databricks", "db2", "doris", "duckdb",
-            "exasol", "flink", "greenplum", "hive", "impala", "mariadb", "materialize", "mysql",
-            "oracle", "postgres", "redshift", "snowflake", "soql", "sparksql", "sqlite", "starrocks",
-            "teradata", "trino", "tsql", "vertica"
-        };
-        return dialects;
-    }
-
     public static string FormatSql(string sql, string dialect)
     {
-        bool useTsqlFormattingRules = dialect == "tsql";
-        if (Array.IndexOf(GetDialects(), dialect) < 0)
+        if (!SqlDialectRegistry.TryResolve(dialect, out var supported) || !supported.Formatting)
         {
             throw new UnsupportedSqlDialectException($"Unsupported SQL dialect: {dialect}");
         }
+        dialect = supported.Name;
+        bool useTsqlFormattingRules = supported.Id == SqlDialectId.Tsql;
 
         if (dialect == "postgres")
         {
@@ -52,10 +42,11 @@ internal static class SqlFormatter
 
     public static string FormatPreservingTokens(string sql, string dialect, bool validate, bool requireRightWay)
     {
-        if (Array.IndexOf(GetDialects(), dialect) < 0)
+        if (!SqlDialectRegistry.TryResolve(dialect, out var supported) || !supported.Formatting)
         {
             throw new UnsupportedSqlDialectException($"Unsupported SQL dialect: {dialect}");
         }
+        dialect = supported.Name;
 
         if (dialect == "postgres" && !requireRightWay)
         {

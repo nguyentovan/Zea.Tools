@@ -7,6 +7,9 @@ namespace Zea.SqlIntegration;
 internal sealed record SqlEditor(nint Window, nint Focus, uint ProcessId, string WindowTitle,
     nint TabControl, int TabId, string? TabName, string? Dialect)
 {
+    internal Completion.DBeaverConnectionContext? ConnectionContext { get; init; }
+    internal string? ConnectionName { get; init; }
+    internal string? ScriptPath { get; init; }
     private const uint ObjIdClient = 0xFFFFFFFC;
     private const int RolePageTabList = 0x3C;
     private const int RolePageTab = 0x25;
@@ -64,6 +67,49 @@ internal sealed record SqlEditor(nint Window, nint Focus, uint ProcessId, string
             return false;
         }
     }
+
+    internal bool IsDBeaverTabSelected()
+    {
+        if (TabControl == 0 || TabId <= 0 || GetWindowThreadProcessId(TabControl, out var processId) == 0 || processId != ProcessId)
+            return false;
+        var interfaceId = typeof(IAccessible).GUID;
+        if (AccessibleObjectFromWindow(TabControl, ObjIdClient, in interfaceId, out var tabs) != 0 || tabs is null) return false;
+        try
+        {
+            var help = tabs.Help(TabId);
+            return tabs.Role(0) is RolePageTabList && tabs.Role(TabId) is RolePageTab &&
+                tabs.State(TabId) is int state && (state & StateSelected) != 0 && help is not null &&
+                DBeaverSqlDialect.Parse(help) == Dialect &&
+                Completion.DBeaverConnectionContext.Parse(help) == ConnectionContext && ReadDBeaverHelpValue(help, "Connection:") == ConnectionName &&
+                ReadDBeaverScriptPath(help) == ScriptPath;
+        }
+        finally { Marshal.ReleaseComObject(tabs); }
+    }
+
+    internal IReadOnlySet<DBeaverTabIdentity> ReadDBeaverTabs(CancellationToken cancellationToken)
+    {
+        var interfaceId = typeof(IAccessible).GUID;
+        if (!IsDBeaverTabSelected() || AccessibleObjectFromWindow(TabControl, ObjIdClient, in interfaceId, out var tabs) != 0 || tabs is null)
+            throw new InvalidOperationException("The originating SQL tab is unavailable.");
+        try
+        {
+            var result = new HashSet<DBeaverTabIdentity>();
+            var count = tabs.ChildCount();
+            for (var id = 1; id <= count; id++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (tabs.Role(id) is not RolePageTab) continue;
+                var help = tabs.Help(id);
+                result.Add(new(TabControl, id, help is null ? null : ReadDBeaverScriptPath(help)));
+            }
+            if (!IsDBeaverTabSelected() || !result.Contains(new(TabControl, TabId, ScriptPath)))
+                throw new InvalidOperationException("The originating SQL tab changed.");
+            return result;
+        }
+        finally { Marshal.ReleaseComObject(tabs); }
+    }
+
+    internal readonly record struct DBeaverTabIdentity(nint TabControl, int Id, string? ScriptPath);
 
     public void SendShortcut(ushort key)
     {
@@ -154,7 +200,12 @@ internal sealed record SqlEditor(nint Window, nint Focus, uint ProcessId, string
 
                     var name = tabs.Name(id);
                     var dialect = DBeaverSqlDialect.Parse(help);
-                    selected = new SqlEditor(window, focus, processId, title, control, id, name, dialect);
+                    selected = new SqlEditor(window, focus, processId, title, control, id, name, dialect)
+                    {
+                        ConnectionContext = Completion.DBeaverConnectionContext.Parse(help),
+                        ConnectionName = ReadDBeaverHelpValue(help, "Connection:"),
+                        ScriptPath = ReadDBeaverScriptPath(help)
+                    };
                 }
 
                 if (selected is not null)
@@ -170,6 +221,16 @@ internal sealed record SqlEditor(nint Window, nint Focus, uint ProcessId, string
 
         SqlTrace.Log("editor.unavailable reason=noDBeaverTab");
         throw new InvalidOperationException("Không xác định được tab SQL đang mở. Hãy đưa focus về trình soạn thảo DBeaver.");
+    }
+
+    private static string? ReadDBeaverScriptPath(string help) => ReadDBeaverHelpValue(help, "Script:");
+
+    private static string? ReadDBeaverHelpValue(string help, string prefix)
+    {
+        using var reader = new StringReader(help);
+        while (reader.ReadLine() is { } line)
+            if (line.StartsWith(prefix, StringComparison.Ordinal)) return line[prefix.Length..].Trim();
+        return null;
     }
 
     private static Input CreateInput(ushort key, uint flags)

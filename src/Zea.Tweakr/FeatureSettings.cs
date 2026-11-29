@@ -9,6 +9,8 @@ internal sealed record FeatureSettings
     public bool ExplorerTab { get; init; } = true;
     public bool SqlFormat { get; init; } = true;
     public bool SqlLogConvert { get; init; } = true;
+    public bool SqlCompletion { get; init; } = true;
+    public bool CloseToTray { get; init; } = true;
     [JsonIgnore]
     public bool StartWithWindows { get; init; }
 

@@ -27,7 +27,7 @@ File `Zea.Tweakr.exe` ở gốc là launcher ổn định. Dùng file này khi t
 
 Cài đặt phím tắt vẫn lưu ở `%LOCALAPPDATA%\Zea.Tweakr\settings.json`, giữ nguyên khi cập nhật hoặc di chuyển thư mục portable trên cùng tài khoản Windows.
 
-Bật **Khởi động cùng Windows** trong **Cài đặt** rồi lưu để tự chạy ở khay khi đăng nhập. Ứng dụng đăng ký launcher ở gốc cho tài khoản hiện tại. Sau khi di chuyển thư mục portable, mở ứng dụng ở vị trí mới và lưu lại tùy chọn để cập nhật đường dẫn.
+Bật **Khởi động cùng Windows** trong **Cài đặt** để tự chạy ở khay khi đăng nhập. Thay đổi được lưu ngay. Ứng dụng đăng ký launcher ở gốc cho tài khoản hiện tại. Sau khi di chuyển thư mục portable, mở ứng dụng ở vị trí mới, tắt rồi bật lại tùy chọn này để cập nhật đường dẫn.
 
 ## Cập nhật
 

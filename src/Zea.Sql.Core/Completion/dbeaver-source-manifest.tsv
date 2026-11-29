@@ -1,0 +1,17 @@
+source_root	path	sha256
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/completion/SQLQueryCompletionContext.java	6C11C652408870094402BE2C7278504FAB49533DF193313E1FB778FAD7645052
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/completion/SQLQueryCompletionTextProvider.java	A7811E1F7C45A641B8CB7BB8F314632C6AAE5E5DF2033DF8206D818306A2791C
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/completion/SQLQueryCompletionSet.java	C4369FC71DC82E7B4678A9CB7BCF2E5753C243FDB3A30B0973AF6018395BD2B9
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/completion/SQLQueryWordEntry.java	73B3A280CC1E03315B2A75B2C15084EBA372F199380FCA4F2A44CF6F6A023C28
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/context/SQLQueryRowsDataContext.java	E709986B98B9885B7405AD12E3BBF9FD7D970FDAE59B53583D1A3A2AA6C70EE6
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/model/select/SQLQueryRowsProjectionModel.java	41AB212DD5D9003944FA5555C897EE2C3EAA053507BE7138E031082B877B550D
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/model/select/SQLQueryRowsCorrelatedSourceModel.java	8A70933D115207629690FD5F619D9605C43A5B9335BAB429E0E60254F02C2FD9
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/model/select/SQLQueryRowsCteModel.java	51D99C51A8B9E9503D403E83DEBE26C410632C646B7C7A500A4752EDB98B9EDA
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.lsm/src/org/jkiss/dbeaver/model/stm/LSMInspections.java	E60F548D0E57AC7E70AF84F8FF3F1501C8B20CD42CFC0F72423B5B5BA59FA2BE
+D:/Documents/WORKSPACE/Zea.Tools	src/Zea.Sql.Core/Parsing/SQLStandardLexer.g4	29005134F93CCDD3C1E24308ECD1EE9BEBD850C77F5D39E041B31DC655E1B02C
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/text/TextUtils.java	E9094CF5F49625112176B111DCD6368266216CF6E52BCC41A2FEF78A96D18923
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model.sql/src/org/jkiss/dbeaver/model/sql/semantics/completion/SQLCompletionProposalComparator.java	ED653E1673A2CDB90A60877525A94D31882869CAA93137C19E1145867AAEB32D
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.ext.postgresql/src/org/jkiss/dbeaver/ext/postgresql/model/PostgreDialect.java	14347E2391486E0D3C77239E62D1BE1F9075BD3C1757C7CD48424811849DF39E
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model/src/org/jkiss/dbeaver/model/sql/SQLConstants.java	9C9DA32D8B1636CCF85268E47032F7CEE172613E3246A3851B6DDA59733C86A4
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.ext.postgresql/src/org/jkiss/dbeaver/ext/postgresql/PostgreConstants.java	44E03655A218F368426765125C05E6A65D4153B21B8FDD35BFFFC10355240F4E
+D:/Documents/Workspaces/dbeaver-devel	plugins/org.jkiss.dbeaver.model/src/org/jkiss/dbeaver/model/impl/sql/BasicSQLDialect.java	A7AC8B771301991DD10498D16DCCCFB1F0C39C4BB05A579F0BADC0DD7D6FD816

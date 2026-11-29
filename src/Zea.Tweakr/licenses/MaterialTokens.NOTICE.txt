@@ -1,0 +1,14 @@
+Material 3 design tokens
+Copyright 2023 Google LLC
+Licensed under the Apache License, Version 2.0. See MaterialTokens.txt.
+
+Source: material-components/material-web, commit 875a8b6b8827de2efdd51fc0c387c90b9954404a
+https://github.com/material-components/material-web/tree/875a8b6b8827de2efdd51fc0c387c90b9954404a/tokens/versions/v0_192
+Design system: Google Material 3, version v0.192, baseline light values.
+
+Zea.Tweakr adapts selected system and component tokens into
+Styles/MaterialTokens.axaml and Styles/MaterialControls.axaml.
+Changes include Avalonia resource types, DIP units, selected typography and
+geometry values, composed button state colors, and application status colors.
+Application status colors for information, success, and warning are not
+Google Material 3 color roles.

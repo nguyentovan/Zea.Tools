@@ -1,0 +1,269 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.SqlServer.TransactSql.ScriptDom;
+using Zea.SqlFormat.Completion;
+using Zea.SqlIntegration.Completion;
+using Zea.Tweakr;
+
+if (args is ["--write-query", var destination])
+{
+    File.WriteAllText(destination, SqlServerSchemaProtocol.Query(Guid.Parse("01234567-89ab-cdef-0123-456789abcdef")));
+    Console.WriteLine("Generated fixed metadata query.");
+    return;
+}
+if (args is ["--parse-result", var source, var run])
+{
+    var parsed = SqlServerSchemaProtocol.Parse(File.ReadAllText(source), Guid.Parse(run));
+    Console.WriteLine($"Validated {parsed.Snapshot.Relations.Count} relations, {parsed.Snapshot.Relations.Sum(r => r.Columns.Count)} columns, {parsed.Snapshot.Routines.Count} routines, {parsed.Snapshot.ForeignKeys.Count} foreign keys.");
+    return;
+}
+
+var checks = 0;
+var nonce = Guid.Parse("01234567-89ab-cdef-0123-456789abcdef");
+var identity = new SqlCatalogIdentity("tsql", "machine\\INSTANCE", "machine", "INSTANCE", "Catalog", 7,
+    "cbe83a87-f924-4d26-a3ab-c94792455eb8", "sql_login", "sql_login", "catalog_user", "dbo", "Latin1_General_100_CS_AS", "[]");
+var columns = new[]
+{
+    new SqlCatalogColumn("Ký tự | \"quoted\"\nline", "nvarchar(max)", false, 1),
+    new SqlCatalogColumn("amount", "decimal(28,9)", true, 2),
+    new SqlCatalogColumn("time", "datetime2(7)", true, 4)
+};
+var relations = Enumerable.Range(0, 500).Select(i => new SqlCatalogRelation("dbo", "Table" + i, i % 2 == 0, columns)).ToArray();
+var snapshot = new SqlCatalogSnapshot(identity.Database, identity.DefaultSchema, true, relations,
+    [new("dbo", "Calculate", true, [new("@p", "[custom].[Money Type]", false, 1)])],
+    [new("dbo", "Table1", "dbo", "Table2", [columns[0].Name, "amount"], ["amount", columns[0].Name])],
+    ["nvarchar", "[custom].[Money Type]"]);
+var json = Payload(nonce, identity, snapshot);
+var valid = Frames(json, nonce);
+Check(json.Length > 65535 && valid.Split('\n').Length > 1000, "Fixture exceeds a result page and 65,535 characters.");
+var result = SqlServerSchemaProtocol.Parse(valid, nonce);
+Check(result.Snapshot.Relations.Count == 500 && result.Snapshot.Relations.Sum(r => r.Columns.Count) == 1500,
+    "All catalog rows are reconstructed beyond the first result page.");
+Check(result.Snapshot.Relations[0].Columns[0].Name == columns[0].Name &&
+    result.Snapshot.Relations[0].Columns[1].TypeName == "decimal(28,9)" &&
+    result.Snapshot.Relations[0].Columns[2].Ordinal == 4, "Unicode, delimiters, full types, and dropped-column ordinal gaps survive.");
+Check(result.Snapshot.ForeignKeys[0].SourceColumns.SequenceEqual(new[] { columns[0].Name, "amount" }) &&
+    result.Snapshot.ForeignKeys[0].TargetColumns.SequenceEqual(new[] { "amount", columns[0].Name }), "Composite foreign key pair order survives.");
+Check(result.Snapshot.Routines[0].Parameters[0].TypeName == "[custom].[Money Type]", "Routine parameter type retains its schema.");
+var lines = valid.Split('\n');
+Reject(string.Join('\n', lines[..^2]), "A missing footer is rejected.");
+Reject(string.Join('\n', lines.Where((_, i) => i != 3)), "A missing data frame is rejected.");
+Reject(string.Join('\n', lines.Take(4).Concat([lines[3]]).Concat(lines.Skip(4))), "A duplicate data frame is rejected.");
+var swapped = (string[])lines.Clone();
+(swapped[3], swapped[4]) = (swapped[4], swapped[3]);
+Reject(string.Join('\n', swapped), "Reordered data frames are rejected.");
+var truncated = (string[])lines.Clone();
+truncated[3] = truncated[3][..^6] + "|END";
+Reject(string.Join('\n', truncated), "A truncated result cell is rejected.");
+Reject(valid.Replace(nonce.ToString("N"), Guid.NewGuid().ToString("N"), StringComparison.Ordinal), "An unrelated run is rejected.");
+var corrupted = (string[])lines.Clone();
+var fields = corrupted[3].TrimEnd('\r').Split('|');
+fields[5] = (fields[5][0] == '0' ? "1" : "0") + fields[5][1..];
+corrupted[3] = string.Join('|', fields);
+Reject(string.Join('\n', corrupted), "Payload corruption with unchanged totals fails SHA256.");
+Reject(valid + lines[3], "An extra frame after the footer is rejected.");
+Reject(valid + "Completion time: garbage\r\n", "A malformed completion trailer is rejected.");
+Reject(valid + "SELECT * FROM secrets\r\n", "Unexpected nonframe output is rejected.");
+var frameCount = (Encoding.Unicode.GetByteCount(json) * 2 + 127) / 128;
+var trailer = $"({frameCount + 2} rows affected)\r\n\r\nCompletion time: 2026-11-28T02:42:43.1115323+07:00\r\n";
+Check(SqlServerSchemaProtocol.Parse(valid + trailer, nonce).Snapshot.Relations.Count == 500, "Known SSMS completion and row-count trailers are accepted outside the framed payload.");
+Reject(valid + trailer + "ZEA1|wrongnonce|F|1|1|bad|END\r\n", "A trailer cannot hide a foreign frame.");
+var emptySnapshot = SqlCatalogSnapshot.Empty with { Database = "Catalog", Types = [] };
+Check(SqlServerSchemaProtocol.Parse(Frames(Payload(nonce, identity, emptySnapshot), nonce), nonce).Snapshot.Relations.Count == 0,
+    "A fully framed empty permission-filtered catalog is valid.");
+Check(SqlServerSchemaProtocol.Parse(Frames(Payload(nonce, identity with { DatabaseGuid = "" }, snapshot), nonce), nonce).Identity.DatabaseGuid == "",
+    "An unavailable optional database GUID does not block ordinary visible metadata.");
+Reject(Frames(Payload(nonce, identity, snapshot).Replace("\"version\":1", "\"version\":2", StringComparison.Ordinal), nonce), "An unsupported payload version is rejected.");
+Reject(Frames(Payload(nonce, identity, snapshot).Replace("\"version\":1", "\"version\":1,\"version\":1", StringComparison.Ordinal), nonce), "Duplicate JSON properties are rejected.");
+Reject(Frames(Payload(nonce, identity, snapshot with { Relations = [new("dbo", "Bad", false, [new("a", "int", true, 2), new("b", "int", true, 1)])] }), nonce),
+    "Unordered schema columns are rejected.");
+
+var query = SqlServerSchemaProtocol.Query(nonce);
+new TSql160Parser(true).Parse(new StringReader(query), out var errors);
+Check(errors.Count == 0, "The generated fixed SQL batch parses as T-SQL. " + string.Join("; ", errors.Select(e => e.Message)));
+Check(query.Length <= 16384 && !query.Contains("__NONCE__", StringComparison.Ordinal), "The query fits the dedicated bounded insertion contract.");
+
+Check(EditorConnectionHints.SsmsServer("SQLQuery.sql - host.Catalog (sql_login (17))* - SQLQuery.sql - host.Catalog (sql_login (17))* - Microsoft SQL Server Management Studio", "Catalog") == "host",
+    "Duplicated SSMS captions select the complete final connection.");
+Check(EditorConnectionHints.SsmsPrincipal("mimic.Catalog (fake (999)).sql - (localdb)\\..Catalog (sql_login (17))*", "Catalog") == "sql_login" &&
+    EditorConnectionHints.SsmsServer("mimic.Catalog (fake (999)).sql - (localdb)\\..Catalog (sql_login (17))*", "Catalog") == "(localdb)\\.",
+    "Filename text cannot replace the paired server and principal.");
+Check(EditorConnectionHints.SsmsServer("SQLQuery.sql - host.Catalog (sql_login)", "Catalog") is null &&
+    EditorConnectionHints.SsmsPrincipal("SQLQuery.sql - host.Catalog (sql_login (bad))", "Catalog") is null,
+    "Unstructured or malformed connection captions remain unbound.");
+Check(EditorConnectionHints.SsmsServer("SQLQuery.sql - fake.Catalog (fake (999)) - saved.sql - host.Other (sql_login (17))* - Microsoft SQL Server Management Studio", "Catalog") is null,
+    "A connection-shaped filename segment cannot bind when the terminal connection belongs to another database.");
+
+var chord = new HotkeyChord();
+chord.SetEnabled(false, false, false, true);
+Check(chord.Handle(0x4B, true, HotkeyModifiers.Control, 12, true, 100).Suppress, "Completion alone enables Ctrl+K.");
+chord.Handle(0x4B, false, HotkeyModifiers.Control, 12, false, 110);
+Check(chord.Handle(0x52, true, HotkeyModifiers.Control, 12, false, 120).Suppress, "Ctrl+K,R consumes the command key.");
+Check(chord.Handle(0x52, false, HotkeyModifiers.Control, 12, false, 130).Command == HotkeyCommand.None,
+    "Schema refresh waits for modifier release.");
+var dispatch = chord.Handle(0x11, false, HotkeyModifiers.None, 12, false, 140);
+Check(dispatch.Command == HotkeyCommand.RefreshSchema && dispatch.Editor == 12, "Schema dispatch retains the originating editor.");
+var held = new HotkeyChord();
+held.SetEnabled(false, false, false, true);
+held.Handle(0x4B, true, HotkeyModifiers.Control, 12, true, 100);
+held.Handle(0x52, true, HotkeyModifiers.Control, 12, false, 110);
+held.Handle(0x52, false, HotkeyModifiers.Control, 12, false, 120);
+held.Handle(0x4B, false, HotkeyModifiers.Control, 12, false, 130);
+Check(held.Handle(0x11, false, HotkeyModifiers.None, 12, false, 140).Command == HotkeyCommand.RefreshSchema,
+    "A tool that holds K while pressing R still dispatches after release.");
+chord.Handle(0x4B, true, HotkeyModifiers.Control, 12, true, 200);
+chord.Handle(0x4B, false, HotkeyModifiers.Control, 12, false, 210);
+chord.Handle(0x52, true, HotkeyModifiers.Control, 12, false, 220);
+Check(chord.Handle(0x11, false, HotkeyModifiers.None, 99, false, 230).Command == HotkeyCommand.None, "A foreground change cancels the pending schema command.");
+var disabled = new HotkeyChord();
+disabled.SetEnabled(true, true, false, false);
+disabled.Handle(0x4B, true, HotkeyModifiers.Control, 12, true, 300);
+disabled.Handle(0x4B, false, HotkeyModifiers.Control, 12, false, 310);
+Check(!disabled.Handle(0x52, true, HotkeyModifiers.Control, 12, false, 320).Suppress, "Schema refresh is disabled when SQL Completion is off.");
+
+var directory = Path.Combine(Path.GetTempPath(), "zea-schema-checks-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(directory);
+try
+{
+    var editor = new SqlEditorSnapshot(1, 10, "tabA", "select 1", 8, 8, 0, "tsql", new(0, 0, 1, 16), "Catalog", ServerHint: "server", PrincipalHint: "sql_login");
+    var cache = new SqlEditorCatalogs(directory);
+    await cache.WarmAsync();
+    var stages = new List<SqlCatalogRefreshStage>();
+    var filesAtSaving = -1;
+    var progress = new ImmediateProgress<SqlCatalogRefreshStage>(stage =>
+    {
+        stages.Add(stage);
+        if (stage == SqlCatalogRefreshStage.SavingCache) filesAtSaving = Directory.GetFiles(directory, "*.json").Length;
+    });
+    Check(await cache.SaveAsync(editor, result, CancellationToken.None, progress) is SqlCatalogRefreshOutcome.Saved, "A SQL-authenticated catalog saves without comparing the Windows user.");
+    Check(stages.SequenceEqual(new[] { SqlCatalogRefreshStage.SavingCache }) && filesAtSaving == 0,
+        "Saving progress is reported before the cache file is published.");
+    Check(Directory.GetFiles(directory, "*.json") is [var firstFile] &&
+        System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(firstFile), "^server_Catalog_[a-f0-9]{12}\\.json$"), "One readable server/database file with a collision suffix is created.");
+    Check(cache.GetSnapshot(editor with { EditorIdentity = "tabB", Text = "" })?.Relations.Count == 500, "Another tab with matching server, database, and principal reuses the saved catalog.");
+    foreach (var dialect in new[] { "TSQL", "sqlserver", "MSSQL", "t-sql" })
+        Check(cache.GetSnapshot(editor with { Dialect = dialect })?.Relations.Count == 500, "SQL Server aliases reuse the canonical schema engine.");
+    foreach (var dialect in new[] { "mysql", " tsql", "", "postgres" })
+        Check(cache.GetSnapshot(editor with { Dialect = dialect }) is null, "Unsupported or different dialects cannot reuse a SQL Server catalog.");
+    Check(cache.GetSnapshot(editor with { PrincipalHint = "other_login" }) is null && cache.GetSnapshot(editor with { PrincipalHint = null }) is null,
+        "A different or unknown login cannot receive the file's catalog.");
+    Check(cache.GetSnapshot(editor with { ServerHint = "other" }) is null && cache.GetSnapshot(editor with { DatabaseHint = "Other" }) is null,
+        "A different server or database cannot receive the catalog.");
+    var restarted = new SqlEditorCatalogs(directory);
+    await restarted.WarmAsync();
+    Check(restarted.GetSnapshot(editor with { EditorIdentity = "after-restart" })?.Relations.Count == 500, "After restart, a matching SSMS tab reuses the warmed file.");
+    Check(restarted.GetSnapshot(editor with { PrincipalHint = "other_login" }) is null, "Restart does not weaken the principal guard.");
+    var file = Directory.GetFiles(directory, "*.json").Single();
+    var previous = await File.ReadAllBytesAsync(file);
+    using (var cancelled = new CancellationTokenSource())
+    {
+        cancelled.Cancel();
+        Check(await cache.SaveAsync(editor, result with { Snapshot = result.Snapshot with { Relations = [] } }, cancelled.Token)
+            is SqlCatalogRefreshOutcome.Unavailable { Reason: SqlCatalogCaptureFailure.Cancelled }, "A cancelled save fails before replacement.");
+    }
+    var afterCancellation = await File.ReadAllBytesAsync(file);
+    Check(previous.SequenceEqual(afterCancellation) && cache.GetSnapshot(editor)?.Relations.Count == 500,
+        "Cancellation preserves the last good file and memory catalog.");
+    using (var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+        Check(await cache.SaveAsync(editor, result with { Snapshot = result.Snapshot with { Relations = [] } }, CancellationToken.None)
+            is SqlCatalogRefreshOutcome.Unavailable { Reason: SqlCatalogCaptureFailure.PersistenceFailed }, "A denied atomic replacement reports persistence failure.");
+    }
+    var afterFailure = await File.ReadAllBytesAsync(file);
+    Check(previous.SequenceEqual(afterFailure) && cache.GetSnapshot(editor)?.Relations.Count == 500,
+        "Replacement failure preserves the previous bytes and in-memory catalog.");
+    Check(Directory.GetFiles(directory, "*.tmp").Length == 0, "Failed saves remove only their temporary file.");
+    Check(await cache.SaveAsync(editor, result with { Snapshot = result.Snapshot with { Relations = [] } }, CancellationToken.None)
+        is SqlCatalogRefreshOutcome.Saved && Directory.GetFiles(directory, "*.json").Length == 1 && cache.GetSnapshot(editor)?.Relations.Count == 0,
+        "A successful refresh overwrites that server/database file and publishes the new complete snapshot.");
+    var otherPrincipal = result with { Identity = result.Identity with { OriginalLogin = "other_login", Login = "other_login", DatabaseUser = "other_user" } };
+    Check(await cache.SaveAsync(editor with { PrincipalHint = "other_login" }, otherPrincipal, CancellationToken.None) is SqlCatalogRefreshOutcome.Saved &&
+        Directory.GetFiles(directory, "*.json").Length == 1 && cache.GetSnapshot(editor) is null &&
+        cache.GetSnapshot(editor with { PrincipalHint = "other_login" })?.Relations.Count == 500,
+        "Refreshing the same server/database with another login replaces the single file and updates principal isolation.");
+    await File.WriteAllTextAsync(file, "{broken");
+    var corrupt = new SqlEditorCatalogs(directory);
+    await corrupt.WarmAsync();
+    Check(corrupt.GetSnapshot(editor) is null, "A corrupt file is a cache miss.");
+    await File.WriteAllTextAsync(file, "{\"version\":1,\"server\":\"server\",\"database\":\"Catalog\",\"catalog\":null,\"sha256\":\"bad\"}");
+    var missingCatalog = new SqlEditorCatalogs(directory);
+    await missingCatalog.WarmAsync();
+    Check(missingCatalog.GetSnapshot(editor) is null && await missingCatalog.SaveAsync(editor, result, CancellationToken.None) is SqlCatalogRefreshOutcome.Saved,
+        "A null catalog file cannot fault warming or block a subsequent refresh.");
+    await File.WriteAllTextAsync(file, "{\"version\":1,\"server\":\"server\",\"database\":\"Catalog\",\"catalog\":{\"identity\":null,\"snapshot\":null},\"sha256\":\"bad\"}");
+    var missingIdentity = new SqlEditorCatalogs(directory);
+    await missingIdentity.WarmAsync();
+    Check(missingIdentity.GetSnapshot(editor) is null, "A null identity file is a cache miss.");
+    Check(SqlEditorCatalogs.FileName("a/b", "c") != SqlEditorCatalogs.FileName("a\\b", "c") &&
+        SqlEditorCatalogs.FileName("a_b", "c") != SqlEditorCatalogs.FileName("a", "b_c"), "Filename sanitization and separator ambiguity cannot collide.");
+    var lowerCaseIdentity = identity with { Database = "catalog" };
+    var lowerCaseCatalog = new SqlVerifiedCatalog(lowerCaseIdentity, snapshot with { Database = "catalog" }, DateTimeOffset.UtcNow);
+    Check(await cache.SaveAsync(editor with { DatabaseHint = "catalog" }, lowerCaseCatalog, CancellationToken.None) is SqlCatalogRefreshOutcome.Saved &&
+        Directory.GetFiles(directory, "*.json").Length == 2 &&
+        !string.Equals(SqlEditorCatalogs.FileName("server", "Catalog"), SqlEditorCatalogs.FileName("server", "catalog"), StringComparison.OrdinalIgnoreCase),
+        "Database names that differ only by case remain separate files on Windows.");
+}
+finally
+{
+    foreach (var file in Directory.EnumerateFiles(directory)) File.Delete(file);
+    Directory.Delete(directory);
+}
+Console.WriteLine($"Schema protocol, cache, context, SQL syntax, and hotkey checks passed. {checks}/{checks}.");
+
+void Check(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+    checks++;
+    Console.WriteLine("PASS " + message);
+}
+
+void Reject(string text, string message)
+{
+    try { SqlServerSchemaProtocol.Parse(text, nonce); }
+    catch (Exception error) when (error is InvalidDataException or JsonException or FormatException or DecoderFallbackException)
+    { Check(true, message); return; }
+    throw new InvalidOperationException(message);
+}
+
+static string Payload(Guid nonce, SqlCatalogIdentity identity, SqlCatalogSnapshot snapshot) =>
+    JsonSerializer.Serialize(new
+    {
+        version = 1, nonce = nonce.ToString("N"),
+        identity = new
+        {
+            identity.Engine, identity.Server, identity.Machine, identity.Instance, identity.Database, identity.DatabaseId,
+            identity.DatabaseGuid, identity.OriginalLogin, identity.Login, identity.DatabaseUser, identity.DefaultSchema,
+            identity.Collation, visibility = Array.Empty<object>()
+        },
+        snapshot = new
+        {
+            snapshot.Database, snapshot.DefaultSchema, snapshot.CaseSensitive, snapshot.Relations, snapshot.Routines,
+            foreignKeys = snapshot.ForeignKeys.Select(fk => new
+            {
+                fk.SourceSchema, fk.SourceTable, fk.TargetSchema, fk.TargetTable,
+                sourceColumns = fk.SourceColumns.Select(name => new { name }), targetColumns = fk.TargetColumns.Select(name => new { name })
+            }),
+            types = (snapshot.Types ?? []).Select(name => new { name })
+        }
+    }, SqlServerSchemaProtocol.JsonOptions);
+
+static string Frames(string json, Guid nonce)
+{
+    var bytes = Encoding.Unicode.GetBytes(json);
+    var hex = Convert.ToHexString(bytes);
+    var count = (hex.Length + 127) / 128;
+    var hash = Convert.ToHexString(SHA256.HashData(bytes));
+    var prefix = "ZEA1|" + nonce.ToString("N");
+    var text = new StringBuilder("ZeaSchemaFrame\r\n" + new string('-', 200) + "\r\n");
+    text.AppendLine($"{prefix}|H|{bytes.Length}|{count}|UTF16LE|{hash}|END");
+    for (var i = 0; i < count; i++) text.AppendLine($"{prefix}|D|{(i + 1).ToString("D6", CultureInfo.InvariantCulture)}|{count.ToString("D6", CultureInfo.InvariantCulture)}|{hex.Substring(i * 128, Math.Min(128, hex.Length - i * 128))}|END");
+    text.AppendLine($"{prefix}|F|{bytes.Length}|{count}|{hash}|END");
+    return text.ToString();
+}
+
+sealed class ImmediateProgress<T>(Action<T> report) : IProgress<T>
+{
+    public void Report(T value) => report(value);
+}

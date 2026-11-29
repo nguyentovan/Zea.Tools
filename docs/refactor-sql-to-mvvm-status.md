@@ -1,7 +1,23 @@
 # Trạng thái refactor Zea.Tools từ lõi SQL đến MVVM
 
 Phạm vi chỉ gồm T-SQL và PostgreSQL. R00 đã có runner và baseline tự động trên bộ test hiện có.
-R00 được người dùng chấp nhận làm baseline có giới hạn theo [điều chỉnh gate](refactor-r00-gate-adjustment.md), chưa đạt toàn bộ checklist gốc. R01 đang thiết kế; R02 đến R11 chưa bắt đầu.
+R00 được người dùng chấp nhận làm baseline có giới hạn theo [điều chỉnh gate](refactor-r00-gate-adjustment.md), chưa đạt toàn bộ checklist gốc. R01 đã qua các gate khả dụng theo quyết định đó. R02 chuẩn bị tách thư viện; R03 đến R11 chưa bắt đầu.
+
+## Kết quả R01
+
+Commit code cục bộ `b804562` gom selector, năm alias và capability vào một registry nhỏ. Giữ API formatter/completion hiện có, bỏ danh sách 28 dialect và các nhánh chuẩn hóa trùng. Production thêm 90 dòng, xóa 107 dòng. Không sửa parser, layout, converter hoặc luồng chuyển log.
+
+Lượt kiểm tra `.audit/refactor-sql-mvvm/R01/full-available-baseline/report.json` kết thúc PASS với 18 bước, Complete true và SourceChanged false tại code head `b804562`. FullGroup false vì chỉ loại full converter regression đã hoãn.
+
+- 3.250 ca T-SQL khớp baseline; PostgreSQL có 3.014 ca Ready và 236 lỗi nguồn sao chép riêng.
+- Oracle xác minh 3.014 Ready và 474 focused checks, không có failure.
+- Completion 411/411, grammar 154, selector CLI 93, format fixture 15, host và hai bộ schema đều qua.
+- Review độc lập không có finding. Bằng chứng và patch identity tại `.audit/refactor-sql-mvvm/R01/review.json`.
+- Cold CLI calibration gồm 7 trial mỗi phía, kết luận INCONCLUSIVE tại `R01/cold-calibration/report.json`. Không có tuyên bố tăng tốc hoặc đủ mọi metric engine/editor.
+
+Checker nhận `--check-selectors true` riêng để kiểm chứng policy mới. Mặc định vẫn chỉ so fixture SQL, vì bản R00 cố ý có danh sách dialect khác. Cả hai binary qua cùng 15 fixture; chỉ bản mới qua selector policy. Giữ công cụ đo trước/sau dùng được mà không đổi expected SQL.
+
+Các lane native và metric chưa có bằng chứng vẫn chưa đánh dấu hoàn thành trong checklist gốc. Chưa publish, push, mở PR hoặc merge. Converter tiếp tục được hoãn.
 
 ## Đối chiếu kết quả R00
 

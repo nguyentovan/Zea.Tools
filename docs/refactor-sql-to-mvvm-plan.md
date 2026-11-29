@@ -3,7 +3,7 @@
 Giữ hành vi T-SQL và PostgreSQL đã chấp nhận, rồi tách lõi SQL, tích hợp editor, runtime và presentation.
 Chỉ công khai hai dialect này. Database khác được xem là chưa hỗ trợ cho đến khi có kiểm thử chấp nhận riêng.
 Thực hiện theo thứ tự R00 đến R11. Mỗi mã là một đơn vị PR dự kiến, chưa phải PR đã mở.
-Tại ngày 2026-11-29, R00 đã có baseline tự động và được chấp nhận chuyển giai đoạn với các giới hạn đã công bố. R01 đang thiết kế; R02 đến R11 chưa bắt đầu.
+Tại ngày 2026-11-29, R00 đã có baseline được chấp nhận với các giới hạn đã công bố. R01 đã qua các gate khả dụng theo điều chỉnh được duyệt. R02 chuẩn bị tách thư viện; R03 đến R11 chưa bắt đầu.
 Xem [báo cáo thực hiện](refactor-sql-to-mvvm-status.md) để đối chiếu kết quả và giới hạn kiểm chứng. Chưa có giai đoạn nào đạt verdict VERIFIED.
 Người dùng giữ quyền merge. Chưa push, mở PR hoặc publish; production source trong `src` chưa thay đổi tại thời điểm chấp nhận baseline R00.
 Các tên file và API của giai đoạn chưa thực hiện vẫn là đầu ra dự kiến.
@@ -159,19 +159,19 @@ Các thay đổi hành vi khác phải được giải thích và kiểm tra ri�
 
 **Files.**
 
-- [ ] Tạo `src/Zea.SqlFormat/Dialects/SqlDialectId.cs` và `SqlDialectRegistry.cs`.
-- [ ] Sửa `src/Zea.SqlFormat/SqlFormatter.cs`, `Program.cs` và `Completion/CompletionGrammarInspection.cs`.
-- [ ] Sửa `src/Zea.SqlFormat/Completion/SqlCompletionEngine.cs` và `src/Zea.SqlIntegration/DBeaverSqlDialect.cs`.
-- [ ] Cập nhật `docs/sql-tools.md`, CLI fixtures và capability checks.
+- [x] Tạo `src/Zea.SqlFormat/Dialects/SqlDialectId.cs` và `SqlDialectRegistry.cs`.
+- [x] Sửa `src/Zea.SqlFormat/SqlFormatter.cs`, `Program.cs` và `Completion/CompletionGrammarInspection.cs`.
+- [x] Sửa `src/Zea.SqlFormat/Completion/SqlCompletionEngine.cs` và `src/Zea.SqlIntegration/DBeaverSqlDialect.cs`.
+- [x] Cập nhật `docs/sql-tools.md`, CLI fixtures và capability checks.
 
 **Build.**
 
-- [ ] Định nghĩa hai ID chuẩn `tsql` và `postgres`. Chuẩn hóa tên không phân biệt hoa thường tại boundary.
-- [ ] Giữ alias đã công bố hoặc đã kiểm thử. Test `postgresql`, `pgsql`, `sqlserver`, `mssql` và `t-sql` trước khi công bố đồng nhất giữa entry point.
-- [ ] Để `--dialects` trả đúng hai tên chuẩn. Formatter và completion từ chối dialect chưa hỗ trợ bằng kết quả có chủ đích.
-- [ ] Giữ nhận diện nhãn driver trong adapter DBeaver, sau đó đối chiếu registry. Không suy ra hỗ trợ từ việc grammar có nhánh tương ứng.
-- [ ] Khai báo khả năng format, completion, schema và chuyển log độc lập. Chuyển log hiện chỉ T-SQL. Giữ các cặp schema đã xác minh.
-- [ ] Không xóa grammar đa dialect hoặc code sinh tự động ở bước này. Việc thu hẹp danh sách công khai là thay đổi hành vi có chủ đích.
+- [x] Định nghĩa hai ID chuẩn `tsql` và `postgres`. Chuẩn hóa tên không phân biệt hoa thường tại boundary.
+- [x] Giữ alias đã công bố hoặc đã kiểm thử. Test `postgresql`, `pgsql`, `sqlserver`, `mssql` và `t-sql` trước khi công bố đồng nhất giữa entry point.
+- [x] Để `--dialects` trả đúng hai tên chuẩn. Formatter và completion từ chối dialect chưa hỗ trợ bằng kết quả có chủ đích.
+- [x] Giữ nhận diện nhãn driver trong adapter DBeaver, sau đó đối chiếu registry. Không suy ra hỗ trợ từ việc grammar có nhánh tương ứng.
+- [x] Khai báo khả năng format, completion, schema và chuyển log độc lập. Chuyển log hiện chỉ T-SQL. Giữ các cặp schema đã xác minh.
+- [x] Không xóa grammar đa dialect hoặc code sinh tự động ở bước này. Việc thu hẹp danh sách công khai là thay đổi hành vi có chủ đích.
 
 **You see.**
 
@@ -179,10 +179,10 @@ Các thay đổi hành vi khác phải được giải thích và kiểm tra ri�
 
 **Verify, unit.** Tests alone are not sufficient verification. A PR is verified only when its unit, live, and perf boxes are all checked.
 
-- [ ] Chạy `dotnet run --project scripts/SqlFormatChecks -c Release` sau R00 và nhóm core của runner.
-- [ ] Kiểm tra danh sách đúng hai tên, alias cùng kết quả, dialect không biết trả exit code 2 ở CLI và completion không dùng keyword T-SQL như fallback.
+- [x] Chạy SqlFormatChecks qua runner và toàn bộ checks/corpus khả dụng theo gate đã duyệt. Report tại `.audit/refactor-sql-mvvm/R01/full-available-baseline/report.json`.
+- [x] Kiểm tra danh sách đúng hai tên, alias cùng kết quả, dialect không biết trả exit code 2 ở CLI và completion không dùng keyword T-SQL như fallback.
 - [ ] Kiểm tra DBeaver phát hiện database ngoài phạm vi thì dừng với lỗi rõ ràng. Không thay nội dung editor hoặc clipboard.
-- [ ] Lưu lệnh thực tế, report, exit code và exact SHA vào `.audit/refactor-sql-mvvm/R01/unit/`.
+- [x] Lưu lệnh thực tế, report, exit code và exact SHA vào `.audit/refactor-sql-mvvm/R01/full-available-baseline/`.
 
 **Verify, live.** Tests alone are not sufficient verification. A PR is verified only when its unit, live, and perf boxes are all checked. Ten lanes on the configured `swarm workers` role at the PR head, per the boot recipe.
 

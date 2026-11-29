@@ -31,7 +31,7 @@ Bật **Khởi động cùng Windows** trong **Cài đặt** để tự chạy �
 
 ## Cập nhật
 
-Ứng dụng kiểm tra GitHub Releases khi khởi động và mỗi 15 phút. Bản portable chỉ nhận bản stable mới hơn từ repository công khai và tự tải gói về nền. Có thể chọn **Kiểm tra cập nhật** trong Cài đặt hoặc menu khay để kiểm tra ngay. Kết quả kiểm tra thủ công hiện trong toast.
+Ứng dụng kiểm tra GitHub Releases khi khởi động và mỗi 15 phút. Bản portable chỉ nhận bản stable mới hơn từ repository công khai và tự tải gói về nền. Chọn **Kiểm tra cập nhật** trong Cài đặt để kiểm tra ngay. Kết quả kiểm tra thủ công hiện trong toast.
 
 Sau khi tải xong, phiên bản mới được áp dụng ở lần mở ứng dụng tiếp theo. Muốn dùng ngay, chọn **Cập nhật và khởi động lại**. Ứng dụng dừng tác vụ SQL và Explorer đang chạy trước khi áp dụng gói. Ứng dụng chỉ khởi động lại khi bạn chọn nút này hoặc chủ động mở lại ứng dụng.
 
@@ -52,7 +52,7 @@ Script khôi phục CLI Velopack đã ghim phiên bản, publish self-contained 
 
 Để kiểm tra thay phiên bản và khởi động lại thật trong thư mục thử riêng, chạy `./scripts/update-smoke/Verify-PortableUpdate.ps1` sau khi build. Script kiểm tra gói lỗi, mất mạng, tải bản mới và giữ nguyên dữ liệu thử. Xem [hướng dẫn kiểm tra portable](../scripts/update-smoke/README.md).
 
-Kết quả nằm trong `artifacts/0.1.0/Releases`. Mỗi lần build cần thư mục đầu ra mới để tránh trộn gói. Có thể chọn một thư mục mới bằng `-OutputDirectory`.
+Kết quả nằm trong `artifacts/releases/0.1.0/Releases`. Mỗi lần build cần thư mục đầu ra mới để tránh trộn gói. Có thể chọn một thư mục mới bằng `-OutputDirectory`.
 
 | File | Mục đích |
 | --- | --- |

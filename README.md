@@ -36,13 +36,30 @@ dotnet run --project src/Zea.Tweakr
 ./scripts/Build-Release.ps1 -Version 0.1.0
 ```
 
-Kết quả nằm trong `artifacts/0.1.0/Releases`. Script yêu cầu PowerShell 7 và dùng Velopack đã ghim phiên bản để tạo ZIP portable cùng feed cập nhật. Xem [quy trình phát hành](docs/releases.md).
+Kết quả nằm trong `artifacts/releases/0.1.0/Releases`. Script yêu cầu PowerShell 7 và dùng Velopack đã ghim phiên bản để tạo ZIP portable cùng feed cập nhật. Xem [quy trình phát hành](docs/releases.md).
+
+## Cấu trúc repository
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `src/` | Mã ứng dụng và thư viện. |
+| `scripts/` | Build, đóng gói, các bộ checks cho CI và công cụ đo hiệu năng. |
+| `tests/` | Bộ test và corpus cục bộ của người phát triển. Toàn bộ thư mục nằm ngoài Git. |
+| `docs/` | Hướng dẫn sử dụng, phát triển và quyết định thiết kế. |
+| `artifacts/` | Đầu ra sinh ra khi chạy kiểm thử, đo và đóng gói. Git bỏ qua. |
+| `.worktrees/` | Checkout phụ do Git quản lý, được bỏ qua ở checkout chính. |
+
+Các checks và fixture cần cho CI được theo dõi trong `scripts/`. Xem [hướng dẫn chạy checks](scripts/RefactorChecks/README.md) để kiểm thử từ một checkout mới.
+
+Đầu ra được gom theo `artifacts/tests/`, `artifacts/performance/`, `artifacts/verification/` và `artifacts/releases/`. Dependency cục bộ dùng `artifacts/tools/`. Git bỏ qua toàn bộ `tests/`, `artifacts/` và `.worktrees/`.
 
 ## Tài liệu
 
 - [Ứng dụng Windows](docs/Zea.Tweakr.md).
 - [Chuyển log và định dạng SQL](docs/sql-tools.md).
 - [Bản portable, cập nhật và phát hành](docs/releases.md).
+- [Kiến trúc và trách nhiệm các thành phần](docs/architecture.md).
+- [Kiểm thử và phạm vi kiểm chứng](docs/verification.md).
 
 ## Giấy phép
 

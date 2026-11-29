@@ -12,7 +12,7 @@ Set-StrictMode -Version Latest
 
 $repositoryRoot = Split-Path $PSScriptRoot -Parent
 if (!$OutputDirectory) {
-    $OutputDirectory = Join-Path $repositoryRoot "artifacts/$Version"
+    $OutputDirectory = Join-Path $repositoryRoot "artifacts/releases/$Version"
 }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 $parsedVersion = [version]::Parse($Version)

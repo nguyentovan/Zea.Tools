@@ -18,16 +18,16 @@ jobs:
       - name: Run tracked offline checks
         shell: pwsh
         run: |
-          ./scripts/RefactorChecks/Run.ps1 -Group all -Check @('format-fixtures', 'completion', 'grammar', 'policy', 'prediction', 'host', 'schema', 'postgres-schema', 'native', 'presentation', 'startup', 'updater') -OutputDirectory .audit/refactor-ci
+          ./scripts/RefactorChecks/Run.ps1 -Group all -Check @('format-fixtures', 'completion', 'grammar', 'policy', 'prediction', 'host', 'schema', 'postgres-schema', 'native', 'presentation', 'startup', 'updater') -OutputDirectory artifacts/tests/refactor-ci
       - name: Verify runner and fixture mutation controls
         shell: pwsh
-        run: ./scripts/RefactorChecks/Test-Harness.ps1 -OutputDirectory .audit/refactor-mutation
+        run: ./scripts/RefactorChecks/Test-Harness.ps1 -OutputDirectory artifacts/tests/refactor-mutation
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tracked-refactor-evidence
           path: |
-            .audit/refactor-ci/**
-            .audit/refactor-mutation/**
+            artifacts/tests/refactor-ci/**
+            artifacts/tests/refactor-mutation/**
           if-no-files-found: error
           include-hidden-files: true

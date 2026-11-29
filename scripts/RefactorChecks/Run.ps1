@@ -13,7 +13,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if (!$OutputDirectory) {
-    $OutputDirectory = Join-Path $root ('.audit/refactor-sql-mvvm/R00/unit/' + [guid]::NewGuid().ToString('N'))
+    $OutputDirectory = Join-Path $root ('artifacts/tests/' + [guid]::NewGuid().ToString('N'))
 }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Use a new output directory.' }
@@ -24,8 +24,8 @@ trap {
     Write-Error -Message $_.Exception.Message -ErrorAction Continue
     exit 1
 }
-if (!$PythonPath -and (Test-Path (Join-Path $root '.audit/refactor-sql-mvvm/python'))) {
-    $PythonPath = Join-Path $root '.audit/refactor-sql-mvvm/python'
+if (!$PythonPath -and (Test-Path (Join-Path $root 'artifacts/tools/python'))) {
+    $PythonPath = Join-Path $root 'artifacts/tools/python'
 }
 if ($PythonPath) { $PythonPath = [IO.Path]::GetFullPath($PythonPath) }
 if (!$FixturesPath) { $FixturesPath = Join-Path $root 'scripts/SqlFormatChecks/fixtures.json' }

@@ -15,7 +15,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $BaselineDirectory = (Resolve-Path -LiteralPath $BaselineDirectory).Path
 $CandidateDirectory = (Resolve-Path -LiteralPath $CandidateDirectory).Path
 if ($BaselineDirectory -eq $CandidateDirectory) { throw 'Baseline and candidate must be separate captures.' }
-if (!$OutputDirectory) { $OutputDirectory = Join-Path $root ('.audit/refactor-sql-mvvm/R00/perf/' + [guid]::NewGuid().ToString('N')) }
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $root ('artifacts/performance/refactor/' + [guid]::NewGuid().ToString('N')) }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Use a new measurement directory.' }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null

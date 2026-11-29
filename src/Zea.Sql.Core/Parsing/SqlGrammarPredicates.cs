@@ -582,12 +582,6 @@ partial class SQLStandardParser
         return isTypeWord;
     }
 
-    private bool AllowsCteMaterialization()
-    {
-        var allowsMaterialization = IsSqliteSyntax() || IsPostgresSyntax() || Dialect is "greenplum" or "duckdb";
-        return allowsMaterialization;
-    }
-
     private bool IsProceduralDeclarationAhead()
     {
         if (TokenStream.LA(1) != DECLARE)

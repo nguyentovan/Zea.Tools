@@ -95,7 +95,7 @@ Các lần chạy trước có lỗi runner vẫn được giữ lại để đ�
 - Release checks được bổ sung PostgreSQL, alias và unsupported selector. Kiểm tra helper đã chạy, chưa phải bằng chứng portable package hoàn chỉnh.
 
 Không sửa thuật toán hoặc cấu trúc production trong `src` ở R00.
-Chưa push, mở PR hoặc merge. Nhánh cục bộ là `codex/refactor-r00`.
+Tại checkpoint R00, nhánh cục bộ là `codex/refactor-r00`; chưa push, mở PR hoặc merge ở thời điểm đó.
 
 ## Điều kiện chuyển sang R01
 

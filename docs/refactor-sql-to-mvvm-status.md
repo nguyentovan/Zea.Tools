@@ -39,7 +39,7 @@ Phiên thử nghiệm thoát bình thường với mã 0. Settings khớp bản 
 
 Bằng chứng tại `.audit/final-release-click/`, gồm `running-package.json`, `click-verified.json`, hai file `*-after-click.sql`, `undo-verified.json`, `cleanup-verified.json`, `final-tab-inventory.json` và `clipboard-after-fingerprint.json`.
 
-Phần triển khai và các lỗi live đã hoàn tất theo phạm vi rút gọn cho T-SQL và PostgreSQL. Converter corpus đầy đủ vẫn hoãn. Các metric performance và fault/restart checks chưa có trong checklist gốc tiếp tục giữ giới hạn bên dưới. Không gộp kết luận hoàn tất phạm vi đã chốt với VERIFIED toàn bộ kế hoạch ban đầu.
+Phần triển khai và các lỗi live đã hoàn tất theo phạm vi rút gọn cho T-SQL và PostgreSQL. Converter corpus đầy đủ vẫn hoãn. Các metric performance và fault/restart checks trong checklist gốc chưa được kiểm chứng đầy đủ, như ghi bên dưới. Không gộp kết luận hoàn tất phạm vi đã chốt với VERIFIED toàn bộ kế hoạch ban đầu.
 
 ## Sửa lỗi completion và refresh PostgreSQL ngày 2026-11-29
 

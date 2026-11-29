@@ -121,13 +121,12 @@ public partial class App : Application
     {
         if (_window is null)
         {
-            _window = new MainWindow();
-            _window.DisplaySettings(_settings);
-            _window.SettingsChanged += ChangeSettings;
+            _window = new MainWindow
+            {
+                DataContext = new MainWindowViewModel(_settings, _updater.Status,
+                    ChangeSettings, QueueUpdateCheck, RestartForUpdate)
+            };
             _window.ExitRequested += ExitApp;
-            _window.CheckForUpdatesRequested += QueueUpdateCheck;
-            _window.RestartForUpdateRequested += RestartForUpdate;
-            _window.DisplayUpdate(_updater.Status);
         }
 
         return _window;
@@ -184,7 +183,7 @@ public partial class App : Application
 
             _settings = previous;
             var window = GetWindow();
-            window.DisplaySettings(previous);
+            window.ViewModel.SetSettings(previous);
             window.ShowSettingsSaveError(message);
         }
     }
@@ -361,7 +360,7 @@ public partial class App : Application
 
     private void DisplayUpdateStatus(AppUpdateStatus status)
     {
-        Dispatcher.UIThread.Post(() => _window?.DisplayUpdate(status));
+        Dispatcher.UIThread.Post(() => _window?.ViewModel.SetUpdate(status));
     }
 
     private void QueueUpdateCheck()
@@ -448,7 +447,7 @@ public partial class App : Application
             return;
         }
 
-        _window?.SetUpdateActionsEnabled(false);
+        _window?.ViewModel.SetUpdateActionsEnabled(false);
         await StopOperations();
         if (_updater.TryApplyAndRestart())
         {
@@ -467,7 +466,7 @@ public partial class App : Application
         {
             ShowBackgroundToast(exception.Message, NotificationType.Error);
         }
-        _window?.DisplayUpdate(_updater.Status);
+        _window?.ViewModel.SetUpdate(_updater.Status);
         _window?.ShowUpdateError("Không thể áp dụng bản cập nhật. Vui lòng thử lại sau.");
         _updateSchedule = RunUpdateSchedule(_shutdown.Token);
     }

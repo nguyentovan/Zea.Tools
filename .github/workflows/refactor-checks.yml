@@ -18,7 +18,7 @@ jobs:
       - name: Run tracked offline checks
         shell: pwsh
         run: |
-          ./scripts/RefactorChecks/Run.ps1 -Group all -Check @('format-fixtures', 'completion', 'grammar', 'policy', 'prediction', 'host', 'schema', 'postgres-schema', 'native', 'startup', 'updater') -OutputDirectory .audit/refactor-ci
+          ./scripts/RefactorChecks/Run.ps1 -Group all -Check @('format-fixtures', 'completion', 'grammar', 'policy', 'prediction', 'host', 'schema', 'postgres-schema', 'native', 'presentation', 'startup', 'updater') -OutputDirectory .audit/refactor-ci
       - name: Verify runner and fixture mutation controls
         shell: pwsh
         run: ./scripts/RefactorChecks/Test-Harness.ps1 -OutputDirectory .audit/refactor-mutation

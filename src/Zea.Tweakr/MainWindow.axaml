@@ -1,8 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Zea.Tweakr"
         xmlns:notifications="using:Avalonia.Controls.Notifications"
         x:Class="Zea.Tweakr.MainWindow"
-        Title="Zea"
+        x:DataType="local:MainWindowViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Title}"
         Icon="/Assets/Zea.Tweakr.ico"
         Width="760"
         Height="480"
@@ -35,16 +38,16 @@
             <StackPanel Spacing="16">
               <Border Classes="settings-section">
                 <StackPanel Spacing="4">
-                  <CheckBox x:Name="ExplorerTabOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                  <CheckBox x:Name="ExplorerTabOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding ExplorerTab, Mode=TwoWay}">
                     <TextBlock Text="Tab File Explorer · Win+E" TextWrapping="Wrap" />
                   </CheckBox>
-                  <CheckBox x:Name="SqlFormatOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                  <CheckBox x:Name="SqlFormatOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding SqlFormat, Mode=TwoWay}">
                     <TextBlock Text="Định dạng SQL · Ctrl+K, Ctrl+Y" TextWrapping="Wrap" />
                   </CheckBox>
-                  <CheckBox x:Name="SqlLogConvertOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                  <CheckBox x:Name="SqlLogConvertOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding SqlLogConvert, Mode=TwoWay}">
                     <TextBlock Text="Chuyển log thành SQL · Ctrl+K, Ctrl+G" TextWrapping="Wrap" />
                   </CheckBox>
-                  <CheckBox x:Name="SqlCompletionOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                  <CheckBox x:Name="SqlCompletionOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding SqlCompletion, Mode=TwoWay}">
                     <TextBlock Text="Sql Completion" TextWrapping="Wrap" />
                   </CheckBox>
                 </StackPanel>
@@ -57,10 +60,10 @@
             <StackPanel Spacing="16">
               <Border Classes="settings-section">
                 <StackPanel Spacing="4">
-                  <CheckBox x:Name="StartWithWindowsOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                  <CheckBox x:Name="StartWithWindowsOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding StartWithWindows, Mode=TwoWay}">
                     <TextBlock Text="Khởi động cùng Windows" TextWrapping="Wrap" />
                   </CheckBox>
-                  <CheckBox x:Name="CloseToTrayOption" Classes="material-checkbox" HorizontalAlignment="Stretch">
+                  <CheckBox x:Name="CloseToTrayOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding CloseToTray, Mode=TwoWay}">
                     <TextBlock Text="Thu nhỏ xuống khay hệ thống khi đóng" TextWrapping="Wrap" />
                   </CheckBox>
                 </StackPanel>
@@ -69,8 +72,10 @@
                 <StackPanel Spacing="12">
                   <TextBlock Text="Cập nhật" FontWeight="Medium" />
                   <WrapPanel Orientation="Horizontal">
-                    <Button x:Name="CheckUpdateButton" Classes="outlined" Margin="0,0,12,8" Click="CheckForUpdates">Kiểm tra cập nhật</Button>
-                    <Button x:Name="RestartUpdateButton" Classes="tonal" Margin="0,0,0,8" IsVisible="False" Click="RestartForUpdate">Cập nhật và khởi động lại</Button>
+                    <Button x:Name="CheckUpdateButton" Classes="outlined" Margin="0,0,12,8" Content="{Binding CheckUpdateText}"
+                            Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding CanCheckForUpdates}" />
+                    <Button x:Name="RestartUpdateButton" Classes="tonal" Margin="0,0,0,8" IsVisible="{Binding IsRestartVisible}"
+                            Command="{Binding RestartForUpdateCommand}" IsEnabled="{Binding CanRestartForUpdate}">Cập nhật và khởi động lại</Button>
                   </WrapPanel>
                 </StackPanel>
               </Border>

@@ -114,6 +114,7 @@ foreach ($entry in @(
     @('policy', 'core', 'CompletionPolicyChecks'), @('prediction', 'core', 'CompletionPredictionChecks'),
     @('host', 'integration', 'CompletionHostChecks'), @('schema', 'integration', 'CompletionSchemaChecks'),
     @('postgres-schema', 'integration', 'PostgreSqlSchemaChecks'), @('native', 'integration', 'NativeCompletionChecks'),
+    @('presentation', 'runtime', 'PresentationChecks'),
     @('startup', 'runtime', 'StartupChecks'), @('updater', 'runtime', 'UpdateChecks')
 )) {
     $project = 'scripts/' + $entry[2]

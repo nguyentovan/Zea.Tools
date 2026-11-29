@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
-using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -8,22 +7,12 @@ namespace Zea.Tweakr;
 
 public partial class MainWindow : Window
 {
-    private bool _displayingSettings;
-
-    internal event Action<FeatureSettings>? SettingsChanged;
+    internal MainWindowViewModel ViewModel => (MainWindowViewModel)DataContext!;
     internal event EventHandler? ExitRequested;
-    internal event Action? CheckForUpdatesRequested;
-    internal event Action? RestartForUpdateRequested;
 
     public MainWindow()
     {
         InitializeComponent();
-        ExplorerTabOption.IsCheckedChanged += ChangeSettings;
-        SqlFormatOption.IsCheckedChanged += ChangeSettings;
-        SqlLogConvertOption.IsCheckedChanged += ChangeSettings;
-        SqlCompletionOption.IsCheckedChanged += ChangeSettings;
-        StartWithWindowsOption.IsCheckedChanged += ChangeSettings;
-        CloseToTrayOption.IsCheckedChanged += ChangeSettings;
         PropertyChanged += (_, change) =>
         {
             if ((change.Property == IsVisibleProperty && !IsVisible)
@@ -32,24 +21,6 @@ public partial class MainWindow : Window
                 DismissSettingsToast();
             }
         };
-    }
-
-    internal void DisplaySettings(FeatureSettings settings)
-    {
-        _displayingSettings = true;
-        try
-        {
-            ExplorerTabOption.IsChecked = settings.ExplorerTab;
-            SqlFormatOption.IsChecked = settings.SqlFormat;
-            SqlLogConvertOption.IsChecked = settings.SqlLogConvert;
-            SqlCompletionOption.IsChecked = settings.SqlCompletion;
-            StartWithWindowsOption.IsChecked = settings.StartWithWindows;
-            CloseToTrayOption.IsChecked = settings.CloseToTray;
-        }
-        finally
-        {
-            _displayingSettings = false;
-        }
     }
 
     internal void ShowSettingsSaveError(string message)
@@ -90,26 +61,6 @@ public partial class MainWindow : Window
         };
     }
 
-    internal void DisplayUpdate(AppUpdateStatus status)
-    {
-        Title = $"Zea · {status.CurrentVersion}";
-        CheckUpdateButton.Content = status.Phase switch
-        {
-            AppUpdatePhase.Checking => "Đang kiểm tra…",
-            AppUpdatePhase.Downloading => "Đang tải…",
-            _ => "Kiểm tra cập nhật"
-        };
-        CheckUpdateButton.IsEnabled = status.CanCheck;
-        RestartUpdateButton.IsVisible = status.CanRestart;
-        RestartUpdateButton.IsEnabled = status.CanRestart;
-    }
-
-    internal void SetUpdateActionsEnabled(bool enabled)
-    {
-        CheckUpdateButton.IsEnabled = enabled;
-        RestartUpdateButton.IsEnabled = enabled;
-    }
-
     private void ShowSettingsToast(Notification notification)
     {
         DismissSettingsToast();
@@ -131,7 +82,7 @@ public partial class MainWindow : Window
         if (args.CloseReason == WindowCloseReason.WindowClosing)
         {
             args.Cancel = true;
-            if (CloseToTrayOption.IsChecked == true)
+            if (ViewModel.CloseToTray)
             {
                 Hide();
             }
@@ -142,34 +93,5 @@ public partial class MainWindow : Window
         }
 
         base.OnClosing(args);
-    }
-
-    private void ChangeSettings(object? sender, RoutedEventArgs args)
-    {
-        if (_displayingSettings)
-        {
-            return;
-        }
-
-        var settings = new FeatureSettings
-        {
-            ExplorerTab = ExplorerTabOption.IsChecked == true,
-            SqlFormat = SqlFormatOption.IsChecked == true,
-            SqlLogConvert = SqlLogConvertOption.IsChecked == true,
-            SqlCompletion = SqlCompletionOption.IsChecked == true,
-            StartWithWindows = StartWithWindowsOption.IsChecked == true,
-            CloseToTray = CloseToTrayOption.IsChecked == true
-        };
-        SettingsChanged?.Invoke(settings);
-    }
-
-    private void CheckForUpdates(object? sender, RoutedEventArgs args)
-    {
-        CheckForUpdatesRequested?.Invoke();
-    }
-
-    private void RestartForUpdate(object? sender, RoutedEventArgs args)
-    {
-        RestartForUpdateRequested?.Invoke();
     }
 }

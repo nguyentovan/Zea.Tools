@@ -16,7 +16,7 @@ Every group builds the solution in Release. The runner then executes one ordered
 | --- | --- |
 | core | Exact-byte format fixtures, completion, grammar, policy, prediction, local T-SQL CLI and corpus, full T-SQL regression, PostgreSQL corpus and independent oracle. |
 | integration | Host, schema, PostgreSQL cache, native-completion lease checks and the local desktop SQL subprocess script. |
-| runtime | Startup serialization and isolated Registry tests, updater tests. |
+| runtime | Headless settings/update presentation, startup serialization and isolated Registry tests, updater tests. |
 | all | The ordered union. |
 
 Missing files, tools or pinned Python packages produce BLOCKED. Available independent checks continue after a blocked prerequisite. The first executed failure stops subsequent execution. Unexecuted steps remain NOT_RUN.
@@ -36,7 +36,7 @@ The PostgreSQL oracle needs the versions in tests/Zea.SqlFormat/postgres/tools/r
 An explicit selection is useful for a clean checkout that contains only tracked check projects.
 
 ```powershell
-./scripts/RefactorChecks/Run.ps1 -Group all -Check @('format-fixtures', 'completion', 'grammar', 'policy', 'prediction', 'host', 'schema', 'postgres-schema', 'native', 'startup', 'updater')
+./scripts/RefactorChecks/Run.ps1 -Group all -Check @('format-fixtures', 'completion', 'grammar', 'policy', 'prediction', 'host', 'schema', 'postgres-schema', 'native', 'presentation', 'startup', 'updater')
 ```
 
 This produces FullGroup false. It does not prove the full local corpus gate passed. The PR workflow uses this selection because ignored corpus files are absent from a clean checkout.

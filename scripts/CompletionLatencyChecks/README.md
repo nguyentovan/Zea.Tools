@@ -3,10 +3,10 @@
 Run this from the repository root in PowerShell. Cached NuGet packages and the win-x64 runtime and ReadyToRun packs must already exist.
 
 ```powershell
-& ./scripts/CompletionLatencyChecks/Run.ps1 -PackagesPath D:/Documents/WORKSPACE/packages
+& ./scripts/CompletionLatencyChecks/Run.ps1
 ```
 
-The script publishes `CompletionLatencyChecks` in Release with its production `Zea.Sql.Core` dependency. It uses the win-x64, self-contained, ReadyToRun, untrimmed, and multiple-file settings in `scripts/Build-Release.ps1`. Restore uses the existing package cache with all package feeds disabled. PackagesPath defaults to the packages directory beside the repository. Each run creates a new `.audit/sql-completion/latency-*` directory. Publish and measurement commands use the existing R00 Windows lifetime-job helper, with bounded execution and streaming logs.
+The script publishes `CompletionLatencyChecks` in Release with its production `Zea.Sql.Core` dependency. It uses the win-x64, self-contained, ReadyToRun, untrimmed, and multiple-file settings in `scripts/Build-Release.ps1`. Restore uses the existing package cache with all package feeds disabled. PackagesPath defaults to the packages directory beside the repository. Each run creates a new `artifacts/performance/sql-completion/latency-*` directory. Publish and measurement commands use the Windows lifetime-job helper in `scripts/SqlFormatChecks`, with bounded execution and streaming logs.
 
 The result records a baseline for one unchanged production build. It has no candidate comparison or speedup verdict. Status VALIDATED_BASELINE means the requested work and outputs passed validation. PerformanceVerdict remains INCONCLUSIVE. There is no keyboard hook, host capture, dispatcher, popup layout, rendering, database, or network activity in the measured executable. Engine API results cannot establish input-to-popup latency. No engine hotspot profile runs, so the source-based limiter remains an inference.
 
@@ -31,9 +31,9 @@ The manifest records HEAD, dirty state, SDK, PowerShell, the existing offline pa
 Use explicit trial settings when comparing repeated runs.
 
 ```powershell
-& ./scripts/CompletionLatencyChecks/Run.ps1 -PackagesPath D:/Documents/WORKSPACE/packages -Runs 7 -WarmupCycles 3 -TargetMilliseconds 200 -MaximumCycles 512
+& ./scripts/CompletionLatencyChecks/Run.ps1 -Runs 7 -WarmupCycles 3 -TargetMilliseconds 200 -MaximumCycles 512
 ```
 
 Use -ValidateOnly to build and check all fixtures without warmup, pilot or timed API observations. The result status is VALIDATION_ONLY and contains no timing verdict. An untimed allocation-accounting control invokes the existing surrogate-interior no-edit contract and records its actual allocation delta. This control is separate from the performance workload and summaries. Work is established by completed counts and checksums, so a valid zero-allocation result is accepted. The control does not impose an allocation budget on the engine. Existing output directories and result files are rejected.
 
-No performance budget is evaluated by this baseline tool. Appendix C still requires a candidate build, repeatability beyond trial spread, a profiled limiter for a performance conclusion, and separate input-to-popup evidence. Cold startup, startup-to-ready, settings apply, shutdown, schema refresh and idle CPU require their own controlled workloads. An ordinary Windows desktop and background applications can add noise, so retain the machine snapshots with the result.
+No performance budget is evaluated by this baseline tool. A performance conclusion requires a candidate build, repeatability beyond trial spread, a profiled limiter, and separate input-to-popup evidence. Cold startup, startup-to-ready, settings apply, shutdown, schema refresh and idle CPU require their own controlled workloads. An ordinary Windows desktop and background applications can add noise, so retain the machine snapshots with the result.

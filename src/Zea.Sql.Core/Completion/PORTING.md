@@ -2,7 +2,7 @@
 
 `SqlCompletionEngine.Complete` produces completion items and exact UTF-16 edits from an editor snapshot and a catalog snapshot. The engine performs no database queries, editor writes, or Java calls. Each request owns its syntax reader and immutable query tree.
 
-The source checkout used for this adaptation is `D:/Documents/Workspaces/dbeaver-devel`. That directory exposes source files but no readable Git revision. [dbeaver-source-manifest.tsv](dbeaver-source-manifest.tsv) records SHA-256 hashes of the source files inspected on 2026-11-28. Apache-2.0 attribution and the existing [DBeaver license](../Parsing/LICENSE.DBeaver.txt) apply to the adapted logic.
+[dbeaver-source-manifest.tsv](dbeaver-source-manifest.tsv) records upstream-relative paths and SHA-256 hashes for the DBeaver source used in this adaptation. The source snapshot is identified by those file hashes; no upstream Git revision is recorded. Apache-2.0 attribution and the existing [DBeaver license](../Parsing/LICENSE.DBeaver.txt) apply to the adapted logic.
 
 ## Adapted algorithms
 
@@ -49,7 +49,7 @@ PostgreSQL unqualified relations follow the catalog's ordered `SearchPath`. An o
 - These checks use fixed expectations derived from inspected source and SQL semantics. They are not a captured DBeaver or SQLPrompt differential corpus. Full candidate, ranking, or insertion parity is unproven.
 - The ATN inspection is a partial port with explicit work limits. Uncertain predicates and unsupported paths retain recovery lists. Full semantic-origin dispatch and DBeaver parser prediction recovery are not ported. Dialect keyword policies cover the verified contexts and are not a full grammar vocabulary.
 - Fuzzy scoring is adapted from DBeaver. Completion preferences, auto-generated aliases, locale-dependent matching, case-conversion preferences, and exact DBeaver proposal ordering are not implemented. Ranking is deterministic and local to this engine.
-- SQL Server and PostgreSQL have verified engine scenarios. Full dialect completion parity is not established. PostgreSQL fallback function and type lists are partial. Other dialect names select lexer and quoting behavior without a verified completion contract.
+- T-SQL and PostgreSQL have verified engine scenarios. Full dialect completion parity is not established. PostgreSQL fallback function and type lists are partial. Unsupported dialect selectors produce no completion proposals.
 - Stored-procedure bodies, nested procedural blocks, `MERGE`, `PIVOT`, `UNPIVOT`, natural joins, `USING`, table-valued constructors, and dialect-specific expressions do not have complete semantic models. Semicolonless statement separation is a recovery heuristic.
 - Function parameter metadata cannot describe a table-valued function's return tuple. Routine overloads, composite members, sequences, pseudo-columns, and server-linked catalogs need additional contracts and source ports.
 - Base-table column alias lists and schema-qualified outer references hidden by an inner source with the same basename do not have complete semantic models.

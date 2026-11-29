@@ -59,7 +59,7 @@ Checkbox unchecked dùng state layer `on-surface` khi hover và focus, `primary`
 
 Cửa sổ mặc định 760 × 480 DIP, tối thiểu 640 × 420 DIP và cho phép đổi kích thước. `SettingsNavigation` là `TabControl` Fluent có `TabStripPlacement="Left"`. Sidebar rộng 144 DIP, mục đang chọn có nền xám `secondary-container` và góc bo 12 DIP. Fluent giữ chọn trang, focus và điều hướng bàn phím. Ứng dụng không thêm navigation service hay sao chép template.
 
-Trang **Chức năng** chứa các tùy chọn File Explorer, định dạng SQL và chuyển log thành SQL. Trang **Hệ thống** chứa khởi động cùng Windows, tùy chọn **Thu nhỏ xuống khay hệ thống khi đóng**, các nút cập nhật. Nhãn sidebar là tên trang nên nội dung không lặp lại tiêu đề đó. Nội dung các trang được khai báo trực tiếp trong XAML để codebehind có đủ named control ngay sau `InitializeComponent`, kể cả khi trang chưa được chọn. Mỗi trang có thanh cuộn dọc khi chiều cao cửa sổ không đủ.
+Trang **Chức năng** chứa các tùy chọn File Explorer, định dạng SQL, chuyển log và gợi ý SQL. Trang **Hệ thống** chứa khởi động cùng Windows, tùy chọn **Thu nhỏ xuống khay hệ thống khi đóng** và các nút cập nhật. Nội dung được khai báo trong XAML và bind tới `MainWindowViewModel`. Mỗi trang có thanh cuộn dọc khi chiều cao cửa sổ không đủ.
 
 Các nút hành động dùng `Height=40`, `HorizontalAlignment=Left` và padding ngang 24 DIP. Chiều rộng theo nhãn, không theo chiều rộng cửa sổ. Nhãn cập nhật có thể đổi theo trạng thái nên chiều rộng nút đó có thể đổi theo chữ. Nhóm nút cập nhật dùng `WrapPanel` để xuống dòng cả nút khi thiếu chỗ. Mỗi thay đổi checkbox áp dụng và lưu ngay. Nếu áp dụng hoặc lưu thất bại, ứng dụng khôi phục giá trị trước đó và hiện lỗi. Cửa sổ không có nhóm nút lưu hoặc ẩn ở cuối.
 

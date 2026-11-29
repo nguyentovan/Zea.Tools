@@ -2,8 +2,8 @@
 param(
     [string] $AppSourceDirectory = (Join-Path $PSScriptRoot '../../src/Zea.Tweakr'),
     [string] $VpkPath,
-    [string] $OutputDirectory = (Join-Path $PSScriptRoot '../../artifacts/update-smoke'),
-    [string] $PackagesDirectory = (Join-Path $PSScriptRoot '../../artifacts/update-smoke-packages'),
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot '../../artifacts/tests/update-smoke'),
+    [string] $PackagesDirectory = (Join-Path $PSScriptRoot '../../artifacts/tests/update-smoke-packages'),
     [ValidateRange(30, 600)]
     [int] $TimeoutSeconds = 180
 )

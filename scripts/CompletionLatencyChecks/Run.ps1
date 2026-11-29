@@ -13,14 +13,14 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
 $latencyRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$latencyAudit = [IO.Path]::GetFullPath((Join-Path $latencyRoot '.audit/sql-completion'))
+$latencyAudit = [IO.Path]::GetFullPath((Join-Path $latencyRoot 'artifacts/performance/sql-completion'))
 if (!$OutputDirectory) {
     $OutputDirectory = Join-Path $latencyAudit ('latency-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if (![IO.Path]::GetFileName($OutputDirectory).StartsWith('latency-') -or
     [IO.Path]::GetDirectoryName($OutputDirectory) -ne $latencyAudit) {
-    throw 'Use a latency-* directory directly under .audit/sql-completion.'
+    throw 'Use a latency-* directory directly under artifacts/performance/sql-completion.'
 }
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Use a new output directory for each run.' }
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null

@@ -67,15 +67,15 @@ jobs:
         with:
           name: portable-update-evidence
           path: |
-            artifacts/update-smoke/*/result.json
-            artifacts/update-smoke/*/events.jsonl
-            artifacts/update-smoke/*/source-evidence.json
-            artifacts/update-smoke/*/logs/*
+            artifacts/tests/update-smoke/*/result.json
+            artifacts/tests/update-smoke/*/events.jsonl
+            artifacts/tests/update-smoke/*/source-evidence.json
+            artifacts/tests/update-smoke/*/logs/*
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: Zea.Tweakr-${{ steps.version.outputs.value }}-win-x64
-          path: artifacts/${{ steps.version.outputs.value }}/Releases/*
+          path: artifacts/releases/${{ steps.version.outputs.value }}/Releases/*
           if-no-files-found: error
       - name: Publish complete GitHub release
         if: github.event_name == 'push'
@@ -101,5 +101,5 @@ jobs:
           } elseif ($latest.StatusCode -ne 404) {
             throw "Cannot validate the latest release (HTTP $($latest.StatusCode))."
           }
-          dotnet tool run vpk -- --skip-updates upload github --outputDir "artifacts/$env:RELEASE_VERSION/Releases" --channel stable --repoUrl $env:RELEASE_REPOSITORY --tag $env:RELEASE_TAG --releaseName "Zea.Tweakr $env:RELEASE_VERSION" --targetCommitish $env:RELEASE_COMMIT --publish
+          dotnet tool run vpk -- --skip-updates upload github --outputDir "artifacts/releases/$env:RELEASE_VERSION/Releases" --channel stable --repoUrl $env:RELEASE_REPOSITORY --tag $env:RELEASE_TAG --releaseName "Zea.Tweakr $env:RELEASE_VERSION" --targetCommitish $env:RELEASE_COMMIT --publish
           if ($LASTEXITCODE -ne 0) { throw "Release upload failed with exit code $LASTEXITCODE." }

@@ -4,7 +4,7 @@ param([string] $OutputDirectory, [switch] $RunnerOnly, [string] $FormatterPath)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-if (!$OutputDirectory) { $OutputDirectory = Join-Path $root ('.audit/refactor-sql-mvvm/R00/mutation/' + [guid]::NewGuid().ToString('N')) }
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $root ('artifacts/tests/' + [guid]::NewGuid().ToString('N')) }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Use a new evidence directory.' }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null

@@ -13,7 +13,6 @@
     <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
     <None Include="../Zea.Sql.Core/licenses/ScriptDom.txt" Link="licenses/ScriptDom.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Remove="InitCodegraph.bat" />
   </ItemGroup>
 
 </Project>

@@ -22,9 +22,10 @@ internal sealed class SsmsCatalogEditorRestore(SqlEditorSnapshot original, strin
         if (!observation.Quiet) return Decision(SsmsCatalogRestoreAction.Reject, "inputChanged");
         if (observation.ModifiersHeld) return Decision(SsmsCatalogRestoreAction.Reject, "modifiersHeld");
         if (!observation.ForegroundMatches) return Decision(SsmsCatalogRestoreAction.Wait, "foregroundChanged");
-        if (!observation.OriginalActive) return Decision(SsmsCatalogRestoreAction.Wait, "originalInactive");
         if (!observation.RetainedDocumentMatches) return Decision(SsmsCatalogRestoreAction.Reject, "retainedDocumentChanged");
-        if (!FocusRequested)
+        if (!observation.OriginalActive && !observation.OldFocusMatches)
+            return Decision(SsmsCatalogRestoreAction.Wait, "originalInactive");
+        if (!observation.OldFocusMatches && !FocusRequested)
         {
             FocusRequested = true;
             return Decision(SsmsCatalogRestoreAction.FocusOriginal, "focusRequired");

@@ -13,6 +13,25 @@ internal static class SsmsCatalogRestoreChecks
         var ready = new SsmsCatalogRestoreObservation(OldFocusMatches: false, OriginalActive: true,
             ForegroundMatches: true, Quiet: true, ModifiersHeld: false, RetainedDocumentMatches: true);
 
+        var focusedInactive = ready with { OldFocusMatches = true, OriginalActive = false };
+        var focusedRestore = new SsmsCatalogEditorRestore(original, "document");
+        Require(focusedRestore.Observe(focusedInactive).Action == SsmsCatalogRestoreAction.Capture &&
+            !focusedRestore.FocusRequested,
+            "The logged focused original with OriginalActive=false must request capture without requesting focus.");
+        var focusedCaptured = focusedInactive with
+            { CaptureAttempted = true, Snapshot = original, DocumentRuntimeId = "document" };
+        Require(focusedRestore.Observe(focusedCaptured with { CaptureAttempted = false }).Action == SsmsCatalogRestoreAction.Capture,
+            "An already focused original still requires a fresh capture before restoration.");
+        Require(focusedRestore.Observe(focusedCaptured with { Snapshot = null }).Action == SsmsCatalogRestoreAction.Wait,
+            "An unavailable capture of the focused inactive original must wait without reporting restoration.");
+        Require(focusedRestore.Observe(focusedCaptured).Action == SsmsCatalogRestoreAction.Restored &&
+            !focusedRestore.FocusRequested,
+            "A fresh matching capture must restore the focused original while OriginalActive remains false.");
+        var focusedActiveRestore = new SsmsCatalogEditorRestore(original, "document");
+        Require(focusedActiveRestore.Observe(ready with { OldFocusMatches = true }).Action == SsmsCatalogRestoreAction.Capture &&
+            !focusedActiveRestore.FocusRequested,
+            "An already focused active original must capture without a redundant focus request.");
+
         var restore = new SsmsCatalogEditorRestore(original, "document");
         Require(restore.Observe(ready).Action == SsmsCatalogRestoreAction.FocusOriginal,
             "An active retained original with stale focus must request focus before capture is available.");
@@ -52,6 +71,9 @@ internal static class SsmsCatalogRestoreChecks
             var changed = Started(original, ready);
             Require(changed.Observe(captured with { Snapshot = snapshot }).Action == SsmsCatalogRestoreAction.Reject,
                 $"A changed {label} must reject restoration without changing the original selection.");
+            Require(new SsmsCatalogEditorRestore(original, "document").Observe(focusedCaptured with
+                { Snapshot = snapshot }).Action == SsmsCatalogRestoreAction.Reject,
+                $"A changed {label} must reject restoration even when focus matches the inactive original.");
         }
 
         foreach (var observation in new[]
@@ -62,8 +84,19 @@ internal static class SsmsCatalogRestoreChecks
             captured with { ModifiersHeld = true },
             captured with { RetainedDocumentMatches = false }
         })
+        {
             Require(Started(original, ready).Observe(observation).Action == SsmsCatalogRestoreAction.Reject,
                 "Fresh content must not override document ownership or the current input state.");
+            var focusedRejected = new SsmsCatalogEditorRestore(original, "document");
+            Require(focusedRejected.Observe(observation with { OldFocusMatches = true, OriginalActive = false }).Action ==
+                SsmsCatalogRestoreAction.Reject && !focusedRejected.FocusRequested,
+                "Matching original focus must not override document ownership or the current input state.");
+        }
+
+        var wrongForeground = new SsmsCatalogEditorRestore(original, "document");
+        Require(wrongForeground.Observe(focusedCaptured with { ForegroundMatches = false }).Action ==
+            SsmsCatalogRestoreAction.Wait && !wrongForeground.FocusRequested,
+            "A focused inactive original must wait when the original foreground window no longer matches.");
 
         foreach (var observation in new[]
         {
@@ -77,6 +110,10 @@ internal static class SsmsCatalogRestoreChecks
             Require(Started(original, ready).Observe(observation with
                 { CaptureAttempted = true, Snapshot = returned, DocumentRuntimeId = "document" }).Action == SsmsCatalogRestoreAction.Wait,
                 "A valid capture must not be accepted after the original tab or foreground changes.");
+            Require(waiting.Observe(observation with
+                { CaptureAttempted = true, Snapshot = returned, DocumentRuntimeId = "document" }).Action ==
+                SsmsCatalogRestoreAction.Wait && !waiting.FocusRequested,
+                "A supplied capture must not focus or restore an original that lacks focus and activation eligibility.");
         }
 
         foreach (var observation in new[]

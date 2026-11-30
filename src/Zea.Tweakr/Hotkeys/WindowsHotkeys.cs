@@ -17,6 +17,7 @@ internal sealed class WindowsHotkeys : IDisposable
     private const int SystemKeyDown = 0x0104;
     private const int SystemKeyUp = 0x0105;
     private const uint InjectedFlags = 0x12;
+    private const uint SqlPrefixReplayMarker = 0x5A45414B;
     private const uint ProcessQueryLimitedInformation = 0x1000;
 
     private readonly Action<nint, bool> sqlRequested;
@@ -217,6 +218,9 @@ internal sealed class WindowsHotkeys : IDisposable
         if (code == 0 && (message == KeyDown || message == KeyUp || message == SystemKeyDown || message == SystemKeyUp))
         {
             var input = Marshal.PtrToStructure<KeyboardInput>(data);
+            if (input.ExtraInfo == SqlPrefixReplayMarker)
+                return CallNextHookEx(hook, code, message, data);
+
             inputObserved?.Invoke(input.Time);
             var key = (int)input.VirtualKey;
             var keyIsDown = message == KeyDown || message == SystemKeyDown;
@@ -273,6 +277,11 @@ internal sealed class WindowsHotkeys : IDisposable
                 }
 
                 var result = activeChord.Handle(key, isDown, modifiers, foreground, isSqlEditor, Environment.TickCount64);
+                if (result.ReplaySqlPrefix)
+                {
+                    return ReplaySqlPrefix(input, isDown) ? 1 : CallNextHookEx(hook, code, message, data);
+                }
+
                 if (result.MaskWindowsKey)
                 {
                     // Windows should see a chord so it does not open Start upon Win key-up.
@@ -292,6 +301,37 @@ internal sealed class WindowsHotkeys : IDisposable
         var next = CallNextHookEx(hook, code, message, data);
         return next;
     }
+
+    private static bool ReplaySqlPrefix(KeyboardInput original, bool isDown)
+    {
+        const uint keyUp = 2;
+        var inputs = new[]
+        {
+            ReplayInput(HotkeyChord.KeyK, 0, 0),
+            ReplayInput(HotkeyChord.KeyK, 0, keyUp),
+            ReplayInput((ushort)original.VirtualKey, (ushort)original.ScanCode,
+                (original.Flags & 1) | (isDown ? 0 : keyUp))
+        };
+        var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeInput>());
+        if (sent != inputs.Length)
+        {
+            Trace.TraceError("Could not replay a native SQL hotkey. Sent {0}/{1} events, Win32 error {2}.",
+                sent, inputs.Length, Marshal.GetLastWin32Error());
+            if (sent == 1)
+                SendInput(1, new[] { inputs[1] }, Marshal.SizeOf<NativeInput>());
+        }
+
+        return sent == inputs.Length;
+    }
+
+    private static NativeInput ReplayInput(ushort key, ushort scan, uint flags) => new()
+    {
+        Type = 1,
+        Data = new NativeInputData
+        {
+            Keyboard = new NativeKeyboardInput { Key = key, Scan = scan, Flags = flags, ExtraInfo = SqlPrefixReplayMarker }
+        }
+    };
 
     private string? ReadCompletionText(KeyboardInput input, HotkeyModifiers modifiers, nint window)
     {
@@ -452,6 +492,32 @@ internal sealed class WindowsHotkeys : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct NativeInput { public uint Type; public NativeInputData Data; }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct NativeInputData
+    {
+        [FieldOffset(0)] public NativeKeyboardInput Keyboard;
+        [FieldOffset(0)] public NativeMouseInput Mouse;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeKeyboardInput
+    {
+        public ushort Key, Scan;
+        public uint Flags, Time;
+        public nuint ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMouseInput
+    {
+        public int X, Y;
+        public uint Data, Flags, Time;
+        public nuint ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint { public int X, Y; }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -517,4 +583,7 @@ internal sealed class WindowsHotkeys : IDisposable
 
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte key, byte scanCode, uint flags, nuint extraInfo);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, [In] NativeInput[] inputs, int size);
 }

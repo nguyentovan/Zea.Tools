@@ -23,7 +23,7 @@ internal enum HotkeyCommand
 }
 
 internal readonly record struct HotkeyResult(bool Suppress, bool MaskWindowsKey = false,
-    HotkeyCommand Command = HotkeyCommand.None, nint Editor = 0);
+    HotkeyCommand Command = HotkeyCommand.None, nint Editor = 0, bool ReplaySqlPrefix = false);
 
 internal sealed class HotkeyChord
 {
@@ -97,6 +97,13 @@ internal sealed class HotkeyChord
 
         if (HasSqlSequence && modifiers != HotkeyModifiers.Control)
         {
+            if (!isDown && modifiers == HotkeyModifiers.None && key is 0x11 or 0xA2 or 0xA3)
+            {
+                var result = new HotkeyResult(true, Editor: editor, ReplaySqlPrefix: true);
+                ResetCommand();
+                return result;
+            }
+
             ResetCommand();
         }
 
@@ -128,7 +135,9 @@ internal sealed class HotkeyChord
                 return new HotkeyResult(true);
             }
 
+            var result = new HotkeyResult(true, Editor: editor, ReplaySqlPrefix: true);
             ResetCommand();
+            return result;
         }
 
         if (key == KeyK && modifiers == HotkeyModifiers.Control && SqlEnabled && isSqlEditor && foreground != 0)

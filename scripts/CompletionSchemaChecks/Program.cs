@@ -155,7 +155,90 @@ var disabled = new HotkeyChord();
 disabled.SetEnabled(true, true, false, false);
 disabled.Handle(0x4B, true, HotkeyModifiers.Control, 12, true, 300);
 disabled.Handle(0x4B, false, HotkeyModifiers.Control, 12, false, 310);
-Check(!disabled.Handle(0x52, true, HotkeyModifiers.Control, 12, false, 320).Suppress, "Schema refresh is disabled when SQL Completion is off.");
+var disabledRefresh = disabled.Handle(0x52, true, HotkeyModifiers.Control, 12, false, 320);
+Check(disabledRefresh.Suppress && disabledRefresh.ReplaySqlPrefix && disabledRefresh.Command == HotkeyCommand.None,
+    "A disabled schema refresh returns the prefix and R to the editor.");
+
+foreach (var completionOnly in new[] { false, true })
+foreach (var holdK in new[] { false, true })
+foreach (var key in new[] { 0x43, 0x55 })
+{
+    var native = BeginSqlChord(!completionOnly, !completionOnly, true, holdK);
+    var tail = native.Handle(key, true, HotkeyModifiers.Control, 12, false, 120);
+    Check(tail.Suppress && tail.ReplaySqlPrefix && tail.Editor == 12 && tail.Command == HotkeyCommand.None,
+        $"Ctrl+K,{(char)key} returns one ordered native chord to its editor, holdK={holdK}, completionOnly={completionOnly}.");
+    var repeat = native.Handle(key, true, HotkeyModifiers.Control, 12, false, 130);
+    Check(!repeat.Suppress && !repeat.ReplaySqlPrefix && repeat.Command == HotkeyCommand.None,
+        "Repeating a native tail passes through without replaying the prefix again.");
+    Check(!native.Handle(key, false, HotkeyModifiers.Control, 12, false, 140).Suppress,
+        "A native tail release passes through after its replayed key-down.");
+    if (holdK)
+        Check(native.Handle(0x4B, false, HotkeyModifiers.Control, 12, false, 150).Suppress,
+            "The original held K release remains suppressed after native replay.");
+    var release = native.Handle(0xA2, false, HotkeyModifiers.None, 12, false, 160);
+    Check(!release.Suppress && !release.ReplaySqlPrefix && release.Command == HotkeyCommand.None,
+        "Native chord completion leaves no deferred Zea command or second prefix replay.");
+}
+
+foreach (var key in new[] { 0x11, 0xA2, 0xA3 })
+foreach (var holdK in new[] { false, true })
+{
+    var split = BeginSqlChord(holdK: holdK);
+    var release = split.Handle(key, false, HotkeyModifiers.None, 12, false, 120);
+    Check(release.Suppress && release.ReplaySqlPrefix && release.Editor == 12 && release.Command == HotkeyCommand.None,
+        "Releasing the last Control replays the prefix before the original Control release.");
+    if (holdK)
+        Check(split.Handle(0x4B, false, HotkeyModifiers.None, 12, false, 130).Suppress,
+            "A held prefix key releases once after split-chord replay.");
+    var tail = split.Handle(0x43, true, HotkeyModifiers.Control, 12, false, 140);
+    Check(!tail.Suppress && !tail.ReplaySqlPrefix && tail.Command == HotkeyCommand.None,
+        "The editor owns Ctrl+C after a split Ctrl+K release.");
+}
+
+foreach (var (key, format, convert, completion) in new[]
+    { (0x59, false, true, true), (0x47, true, false, true), (0x52, true, true, false) })
+{
+    var unavailable = BeginSqlChord(format, convert, completion);
+    var tail = unavailable.Handle(key, true, HotkeyModifiers.Control, 12, false, 120);
+    Check(tail.Suppress && tail.ReplaySqlPrefix && tail.Command == HotkeyCommand.None,
+        "A disabled Zea tail returns the complete native chord to the editor.");
+}
+
+foreach (var (key, command) in new[]
+    { (0x59, HotkeyCommand.FormatSql), (0x47, HotkeyCommand.ConvertLog), (0x52, HotkeyCommand.RefreshSchema) })
+foreach (var holdK in new[] { false, true })
+{
+    var owned = BeginSqlChord(holdK: holdK);
+    var tail = owned.Handle(key, true, HotkeyModifiers.Control, 12, false, 120);
+    Check(tail.Suppress && !tail.ReplaySqlPrefix && tail.Command == HotkeyCommand.None,
+        "An enabled Zea tail stays suppressed without replaying the editor prefix.");
+    var tailUp = owned.Handle(key, false, HotkeyModifiers.Control, 12, false, 130);
+    Check(tailUp.Suppress && !tailUp.ReplaySqlPrefix && tailUp.Command == HotkeyCommand.None,
+        "Zea waits for Control release after its tail key releases.");
+    if (holdK) owned.Handle(0x4B, false, HotkeyModifiers.Control, 12, false, 140);
+    var release = owned.Handle(0xA2, false, HotkeyModifiers.None, 12, false, 150);
+    Check(!release.ReplaySqlPrefix && release.Command == command && release.Editor == 12,
+        "The enabled Zea command dispatches once with its originating editor.");
+}
+
+foreach (var (foreground, now) in new[] { ((nint)99, 120L), ((nint)12, 1700L) })
+foreach (var releaseControl in new[] { false, true })
+{
+    var canceled = BeginSqlChord();
+    var resultAfterCancel = canceled.Handle(releaseControl ? 0xA2 : 0x43, !releaseControl,
+        releaseControl ? HotkeyModifiers.None : HotkeyModifiers.Control, foreground, false, now);
+    Check(!resultAfterCancel.Suppress && !resultAfterCancel.ReplaySqlPrefix && resultAfterCancel.Command == HotkeyCommand.None,
+        "A changed editor or expired prefix cancels without replaying into a different context.");
+}
+
+foreach (var modifiers in new[] { HotkeyModifiers.Control | HotkeyModifiers.Shift, HotkeyModifiers.Control | HotkeyModifiers.Alt })
+{
+    var canceled = BeginSqlChord();
+    var modifier = canceled.Handle(modifiers.HasFlag(HotkeyModifiers.Shift) ? 0xA0 : 0xA4, true, modifiers, 12, false, 120);
+    var tail = canceled.Handle(0x43, true, HotkeyModifiers.Control, 12, false, 130);
+    Check(!modifier.ReplaySqlPrefix && !tail.Suppress && !tail.ReplaySqlPrefix,
+        "Adding Shift or Alt cancels the pending prefix without replay.");
+}
 
 var directory = Path.Combine(Path.GetTempPath(), "zea-schema-checks-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(directory);
@@ -273,6 +356,19 @@ void Check(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
     checks++;
     Console.WriteLine("PASS " + message);
+}
+
+HotkeyChord BeginSqlChord(bool format = true, bool convert = true, bool completion = true, bool holdK = false)
+{
+    var sequence = new HotkeyChord();
+    sequence.SetEnabled(format, convert, false, completion);
+    var prefix = sequence.Handle(0x4B, true, HotkeyModifiers.Control, 12, true, 100);
+    Check(prefix.Suppress && !prefix.ReplaySqlPrefix && prefix.Command == HotkeyCommand.None,
+        "The SQL prefix stays suppressed while Zea waits for a tail.");
+    if (!holdK)
+        Check(sequence.Handle(0x4B, false, HotkeyModifiers.Control, 12, false, 110).Suppress,
+            "The SQL prefix release stays suppressed while Zea waits for a tail.");
+    return sequence;
 }
 
 void Reject(string text, string message)

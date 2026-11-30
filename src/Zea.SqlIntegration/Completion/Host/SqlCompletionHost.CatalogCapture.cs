@@ -23,7 +23,7 @@ public sealed partial class SqlCompletionHost
             (SqlCatalogCaptureOutcome)new SqlCatalogCaptureOutcome.Unavailable(ct.IsCancellationRequested
                 ? SqlCatalogCaptureFailure.Cancelled : SqlCatalogCaptureFailure.TimedOut),
             new SqlCatalogCaptureOutcome.Unavailable(SqlCatalogCaptureFailure.QueryFailed), ct,
-            waitForCleanup: true, operationDeadline: TimeSpan.FromSeconds(30));
+            waitForCleanup: true, operationDeadline: TimeSpan.FromMinutes(2));
     }
 
     private SqlCatalogCaptureOutcome CaptureCatalog(SqlEditorSnapshot origin, CancellationToken token,

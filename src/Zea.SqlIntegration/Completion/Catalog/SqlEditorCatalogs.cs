@@ -9,7 +9,7 @@ namespace Zea.SqlIntegration.Completion;
 
 public sealed class SqlEditorCatalogs
 {
-    private const int MaximumFileBytes = 8 * 1024 * 1024;
+    private const int MaximumFileBytes = 64 * 1024 * 1024;
     private readonly string _directory;
     private readonly ConcurrentDictionary<ConnectionKey, StoredCatalog> _catalogs = new();
     private readonly Task _warm;

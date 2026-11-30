@@ -47,6 +47,26 @@ Check(result.Snapshot.Relations[0].Columns[0].Name == columns[0].Name &&
 Check(result.Snapshot.ForeignKeys[0].SourceColumns.SequenceEqual(new[] { columns[0].Name, "amount" }) &&
     result.Snapshot.ForeignKeys[0].TargetColumns.SequenceEqual(new[] { "amount", columns[0].Name }), "Composite foreign key pair order survives.");
 Check(result.Snapshot.Routines[0].Parameters[0].TypeName == "[custom].[Money Type]", "Routine parameter type retains its schema.");
+var largeSnapshot = snapshot with
+{
+    Relations = Enumerable.Range(0, 6000).Select(i => new SqlCatalogRelation("dbo", "Table" + i, false, columns)).ToArray()
+};
+var largeJson = Payload(nonce, identity, largeSnapshot);
+var largePayloadBytes = Encoding.Unicode.GetByteCount(largeJson);
+Check(largePayloadBytes > 2 * 1024 * 1024 && (largePayloadBytes + 63) / 64 > 32768,
+    "The large capture fixture exceeds 2 MiB and 32,768 frames.");
+var largeResult = SqlServerSchemaProtocol.Parse(Frames(largeJson, nonce), nonce);
+Check(largeResult.Snapshot.Relations.Count == 6000 && largeResult.Snapshot.Relations.Sum(r => r.Columns.Count) == 18000 &&
+    largeResult.Snapshot.Relations[^1].Columns[0].Name == columns[0].Name,
+    "A large framed capture reconstructs every relation, column, and Unicode name.");
+var oversizedHeader = $"ZEA1|{nonce:N}|H|{SqlServerSchemaProtocol.MaximumPayloadBytes + 2}|{SqlServerSchemaProtocol.MaximumFrames + 1}|UTF16LE|{new string('0', 64)}|END\r\n";
+try
+{
+    SqlServerSchemaProtocol.Parse(oversizedHeader, nonce);
+    throw new InvalidOperationException("An oversized schema header was accepted.");
+}
+catch (InvalidDataException error) when (error.Message == "Invalid schema header.")
+{ Check(true, "An oversized payload is rejected at the schema header before reading data frames."); }
 var lines = valid.Split('\n');
 Reject(string.Join('\n', lines[..^2]), "A missing footer is rejected.");
 Reject(string.Join('\n', lines.Where((_, i) => i != 3)), "A missing data frame is rejected.");
@@ -83,7 +103,12 @@ Reject(Frames(Payload(nonce, identity, snapshot with { Relations = [new("dbo", "
 var query = SqlServerSchemaProtocol.Query(nonce);
 new TSql160Parser(true).Parse(new StringReader(query), out var errors);
 Check(errors.Count == 0, "The generated fixed SQL batch parses as T-SQL. " + string.Join("; ", errors.Select(e => e.Message)));
-Check(query.Length <= 16384 && !query.Contains("__NONCE__", StringComparison.Ordinal), "The query fits the dedicated bounded insertion contract.");
+Check(query.Length <= 16384 && !query.Contains("__", StringComparison.Ordinal), "The query fits the dedicated bounded insertion contract.");
+Check(SqlServerSchemaProtocol.MaximumPayloadBytes == 16 * 1024 * 1024 &&
+    SqlServerSchemaProtocol.MaximumFrames == SqlServerSchemaProtocol.MaximumPayloadBytes / 64 &&
+    SqlServerSchemaProtocol.MaximumResultCharacters == SqlServerSchemaProtocol.MaximumPayloadBytes * 4 &&
+    query.Contains(FormattableString.Invariant($"IF @bytes>{SqlServerSchemaProtocol.MaximumPayloadBytes} OR @count>{SqlServerSchemaProtocol.MaximumFrames} THROW"), StringComparison.Ordinal),
+    "The SQL producer and parser share the 16 MiB payload and derived frame limits.");
 
 Check(EditorConnectionHints.SsmsServer("SQLQuery.sql - host.Catalog (sql_login (17))* - SQLQuery.sql - host.Catalog (sql_login (17))* - Microsoft SQL Server Management Studio", "Catalog") == "host",
     "Duplicated SSMS captions select the complete final connection.");
@@ -204,6 +229,28 @@ try
         Directory.GetFiles(directory, "*.json").Length == 2 &&
         !string.Equals(SqlEditorCatalogs.FileName("server", "Catalog"), SqlEditorCatalogs.FileName("server", "catalog"), StringComparison.OrdinalIgnoreCase),
         "Database names that differ only by case remain separate files on Windows.");
+    var cacheColumns = Enumerable.Range(1, 8).Select(i =>
+        new SqlCatalogColumn("Cột_" + i + "_" + new string('界', 8), "nvarchar(128)", true, i)).ToArray();
+    var largeCatalog = result with
+    {
+        Snapshot = result.Snapshot with
+        {
+            Relations = Enumerable.Range(0, 9000).Select(i =>
+                new SqlCatalogRelation("dbo", "Bảng_" + i + "_" + new string('界', 8), false, cacheColumns)).ToArray(),
+            ForeignKeys = []
+        }
+    };
+    Check(JsonSerializer.SerializeToUtf8Bytes(largeCatalog, SqlServerSchemaProtocol.JsonOptions).Length > 8 * 1024 * 1024,
+        "The Unicode cache fixture exceeds 8 MiB of UTF-8 JSON.");
+    Check(await cache.SaveAsync(editor, largeCatalog, CancellationToken.None) is SqlCatalogRefreshOutcome.Saved &&
+        new FileInfo(file).Length > 8 * 1024 * 1024, "A catalog larger than 8 MiB saves completely.");
+    var largeRestart = new SqlEditorCatalogs(directory);
+    await largeRestart.WarmAsync();
+    var warmedLarge = largeRestart.GetSnapshot(editor);
+    Check(warmedLarge?.Relations.Count == 9000 && warmedLarge.Relations.Sum(r => r.Columns.Count) == 72000 &&
+        warmedLarge.Relations[^1].Name == largeCatalog.Snapshot.Relations[^1].Name &&
+        warmedLarge.Relations[^1].Columns[^1].Name == cacheColumns[^1].Name,
+        "A catalog larger than 8 MiB reloads every relation, column, and Unicode name after restart.");
 }
 finally
 {

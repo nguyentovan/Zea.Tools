@@ -13,9 +13,9 @@ namespace Zea.SqlIntegration.Completion;
 
 internal static class SqlServerSchemaProtocol
 {
-    internal const int MaximumPayloadBytes = 2 * 1024 * 1024;
-    internal const int MaximumFrames = 32768;
-    internal const int MaximumResultCharacters = 8 * 1024 * 1024;
+    internal const int MaximumPayloadBytes = 16 * 1024 * 1024;
+    internal const int MaximumFrames = MaximumPayloadBytes / 64;
+    internal const int MaximumResultCharacters = MaximumPayloadBytes * 4;
     internal const string ColumnName = "ZeaSchemaFrame";
     private static readonly Encoding Utf16 = new UnicodeEncoding(false, false, true);
     internal static readonly JsonSerializerOptions JsonOptions = new()
@@ -33,7 +33,10 @@ internal static class SqlServerSchemaProtocol
         }
     };
 
-    internal static string Query(Guid nonce) => QueryTemplate.Replace("__NONCE__", nonce.ToString("N"), StringComparison.Ordinal);
+    internal static string Query(Guid nonce) => QueryTemplate
+        .Replace("__NONCE__", nonce.ToString("N"), StringComparison.Ordinal)
+        .Replace("__MAXIMUM_PAYLOAD_BYTES__", MaximumPayloadBytes.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+        .Replace("__MAXIMUM_FRAMES__", MaximumFrames.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
     internal static bool HasFooter(string text, Guid nonce) =>
         text.Contains("ZEA1|" + nonce.ToString("N") + "|F|", StringComparison.Ordinal);
@@ -276,11 +279,14 @@ internal static class SqlServerSchemaProtocol
         FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
         DECLARE @bytes int=DATALENGTH(@payload), @hex varchar(max)=CONVERT(varchar(max),CONVERT(varbinary(max),@payload),2);
         DECLARE @count int=(LEN(@hex)+127)/128, @hash varchar(64)=CONVERT(varchar(64),HASHBYTES('SHA2_256',CONVERT(varbinary(max),@payload)),2);
-        IF @bytes>2097152 OR @count>32768 THROW 50000,'Zea schema exceeds the capture limit.',1;
-        ;WITH n AS (SELECT 1 AS i UNION ALL SELECT i+1 FROM n WHERE i<@count), frames AS (
+        IF @bytes>__MAXIMUM_PAYLOAD_BYTES__ OR @count>__MAXIMUM_FRAMES__ THROW 50000,'Zea schema exceeds the capture limit.',1;
+        ;WITH digits AS (SELECT i FROM (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) AS d(i)),
+        n AS (SELECT TOP (@count) ROW_NUMBER() OVER (ORDER BY a.i,b.i,c.i,d.i,e.i,f.i) AS i
+          FROM digits a CROSS JOIN digits b CROSS JOIN digits c CROSS JOIN digits d CROSS JOIN digits e CROSS JOIN digits f
+          ORDER BY a.i,b.i,c.i,d.i,e.i,f.i), frames AS (
           SELECT 0 AS ordering,CONVERT(nvarchar(200),'ZEA1|'+@nonce+'|H|'+CONVERT(varchar(10),@bytes)+'|'+CONVERT(varchar(10),@count)+'|UTF16LE|'+@hash+'|END') AS frame
           UNION ALL SELECT i,CONVERT(nvarchar(200),'ZEA1|'+@nonce+'|D|'+RIGHT('000000'+CONVERT(varchar(6),i),6)+'|'+RIGHT('000000'+CONVERT(varchar(6),@count),6)+'|'+SUBSTRING(@hex,(i-1)*128+1,128)+'|END') FROM n
           UNION ALL SELECT @count+1,CONVERT(nvarchar(200),'ZEA1|'+@nonce+'|F|'+CONVERT(varchar(10),@bytes)+'|'+CONVERT(varchar(10),@count)+'|'+@hash+'|END'))
-        SELECT frame AS ZeaSchemaFrame FROM frames ORDER BY ordering OPTION(MAXRECURSION 32767);
+        SELECT frame AS ZeaSchemaFrame FROM frames ORDER BY ordering;
         """;
 }

@@ -4,9 +4,12 @@ var checks = 0;
 var baseline = new FeatureSettings();
 var ready = new AppUpdateStatus(AppUpdatePhase.Ready, "1.2.3", "1.2.4");
 var saved = new List<FeatureSettings>();
-var model = new MainWindowViewModel(baseline, ready, saved.Add, () => { }, () => { });
+var model = new MainWindowViewModel(baseline, ready, saved.Add, () => { }, () => { }, () => { });
 Require(Snapshot(model) == baseline && saved.Count == 0, "Construction loads every setting without saving.");
 Require(model.Title == "Zea · 1.2.3", "Construction displays the current version.");
+Require(model.IsUpdateProgressVisible && !model.IsUpdateProgressIndeterminate && model.UpdateProgress == 100 &&
+    model.UpdateProgressText == "Đã tải bản cập nhật 1.2.4 · 100%. Sẵn sàng cập nhật và khởi động lại.",
+    "An update already ready at startup displays a complete download even when its stored progress is zero.");
 var changed = new List<string>();
 var observed = new List<FeatureSettings>();
 model.PropertyChanged += (_, args) =>
@@ -40,7 +43,7 @@ foreach (var edit in edits)
 {
     var requests = new List<FeatureSettings>();
     var notifications = new List<string>();
-    var editing = new MainWindowViewModel(baseline, ready, requests.Add, () => { }, () => { });
+    var editing = new MainWindowViewModel(baseline, ready, requests.Add, () => { }, () => { }, () => { });
     editing.PropertyChanged += (_, args) => notifications.Add(args.PropertyName!);
     edit.Edit(editing);
     var expected = edit.Expected(baseline);
@@ -63,7 +66,7 @@ rollingBack = new MainWindowViewModel(baseline, ready, next =>
 {
     rollbackRequests.Add(next);
     rollingBack!.SetSettings(baseline);
-}, () => { }, () => { });
+}, () => { }, () => { }, () => { });
 rollingBack.SqlFormat = false;
 Require(rollbackRequests.Count == 1 && rollbackRequests[0] == baseline with { SqlFormat = false },
     "A failed edit reaches the existing settings callback once.");
@@ -71,26 +74,29 @@ Require(Snapshot(rollingBack) == baseline, "Rollback restores every displayed se
 
 var requestedChecks = 0;
 var requestedRestarts = 0;
+var requestedLogFolders = 0;
 var updateSaves = 0;
 var updating = new MainWindowViewModel(baseline, new AppUpdateStatus(AppUpdatePhase.Idle, "1.0.0"),
-    _ => updateSaves++, () => requestedChecks++, () => requestedRestarts++);
+    _ => updateSaves++, () => requestedChecks++, () => requestedRestarts++, () => requestedLogFolders++);
 var checkRefreshes = 0;
 var restartRefreshes = 0;
 var updateNotifications = new List<string>();
 updating.CheckForUpdatesCommand.CanExecuteChanged += (_, _) => checkRefreshes++;
 updating.RestartForUpdateCommand.CanExecuteChanged += (_, _) => restartRefreshes++;
 updating.PropertyChanged += (_, args) => updateNotifications.Add(args.PropertyName!);
-var phases = new (AppUpdatePhase Phase, string Text, bool CanCheck, bool CanRestart)[]
+var phases = new (AppUpdatePhase Phase, string Text, bool CanCheck, bool CanRestart,
+    bool ProgressVisible, bool Indeterminate, int Progress, string ProgressText)[]
 {
-    (AppUpdatePhase.Unmanaged, "Kiểm tra cập nhật", true, false),
-    (AppUpdatePhase.Idle, "Kiểm tra cập nhật", true, false),
-    (AppUpdatePhase.Checking, "Đang kiểm tra…", false, false),
-    (AppUpdatePhase.Downloading, "Đang tải…", false, false),
-    (AppUpdatePhase.UpToDate, "Kiểm tra cập nhật", true, false),
-    (AppUpdatePhase.Available, "Kiểm tra cập nhật", true, false),
-    (AppUpdatePhase.Ready, "Kiểm tra cập nhật", true, true),
-    (AppUpdatePhase.Applying, "Kiểm tra cập nhật", false, false),
-    (AppUpdatePhase.Error, "Kiểm tra cập nhật", true, false)
+    (AppUpdatePhase.Unmanaged, "Kiểm tra cập nhật", true, false, false, false, 0, ""),
+    (AppUpdatePhase.Idle, "Kiểm tra cập nhật", true, false, false, false, 0, ""),
+    (AppUpdatePhase.Checking, "Đang kiểm tra…", false, false, true, true, 0, "Đang kiểm tra cập nhật…"),
+    (AppUpdatePhase.Downloading, "Đang tải…", false, false, true, false, 42, "Đang tải bản cập nhật 2.0.1 · 42%"),
+    (AppUpdatePhase.UpToDate, "Kiểm tra cập nhật", true, false, false, false, 0, ""),
+    (AppUpdatePhase.Available, "Kiểm tra cập nhật", true, false, false, false, 0, ""),
+    (AppUpdatePhase.Ready, "Kiểm tra cập nhật", true, true, true, false, 100,
+        "Đã tải bản cập nhật 2.0.1 · 100%. Sẵn sàng cập nhật và khởi động lại."),
+    (AppUpdatePhase.Applying, "Kiểm tra cập nhật", false, false, true, true, 0, "Đang áp dụng bản cập nhật…"),
+    (AppUpdatePhase.Error, "Kiểm tra cập nhật", true, false, false, false, 0, "")
 };
 Require(phases.Length == Enum.GetValues<AppUpdatePhase>().Length, "Every update phase has a presentation expectation.");
 foreach (var phase in phases)
@@ -100,6 +106,10 @@ foreach (var phase in phases)
     var previousTitle = updating.Title;
     var previousText = updating.CheckUpdateText;
     var previousVisibility = updating.IsRestartVisible;
+    var previousProgressVisibility = updating.IsUpdateProgressVisible;
+    var previousIndeterminate = updating.IsUpdateProgressIndeterminate;
+    var previousProgress = updating.UpdateProgress;
+    var previousProgressText = updating.UpdateProgressText;
     var checkBefore = checkRefreshes;
     var restartBefore = restartRefreshes;
     updateNotifications.Clear();
@@ -108,6 +118,11 @@ foreach (var phase in phases)
         $"{phase.Phase} displays the version and existing button text.");
     Require(updating.IsRestartVisible == phase.CanRestart && updating.CanCheckForUpdates == phase.CanCheck &&
         updating.CanRestartForUpdate == phase.CanRestart, $"{phase.Phase} displays the correct action state.");
+    Require(updating.IsUpdateProgressVisible == phase.ProgressVisible &&
+        updating.IsUpdateProgressIndeterminate == phase.Indeterminate && updating.UpdateProgress == phase.Progress &&
+        updating.UpdateProgressText == phase.ProgressText, $"{phase.Phase} displays the expected progress state and text.");
+    Require(!phase.Indeterminate || !updating.UpdateProgressText.Contains('%'),
+        $"{phase.Phase} does not invent a percentage for work without measurable progress.");
     Require(updating.CheckForUpdatesCommand.CanExecute(null) == phase.CanCheck &&
         updating.RestartForUpdateCommand.CanExecute(null) == phase.CanRestart, $"{phase.Phase} commands follow their displayed availability.");
     Require((previousCheck == phase.CanCheck || checkRefreshes > checkBefore) &&
@@ -116,7 +131,29 @@ foreach (var phase in phases)
         (previousText == updating.CheckUpdateText || updateNotifications.Contains("CheckUpdateText")) &&
         (previousVisibility == updating.IsRestartVisible || updateNotifications.Contains("IsRestartVisible")),
         $"{phase.Phase} notifies changed update presentation.");
+    Require((previousProgressVisibility == updating.IsUpdateProgressVisible || updateNotifications.Contains("IsUpdateProgressVisible")) &&
+        (previousIndeterminate == updating.IsUpdateProgressIndeterminate || updateNotifications.Contains("IsUpdateProgressIndeterminate")) &&
+        (previousProgress == updating.UpdateProgress || updateNotifications.Contains("UpdateProgress")) &&
+        (previousProgressText == updating.UpdateProgressText || updateNotifications.Contains("UpdateProgressText")),
+        $"{phase.Phase} notifies changed progress bindings.");
 }
+foreach (var progress in new[] { 0, 37, 100 })
+{
+    updateNotifications.Clear();
+    updating.SetUpdate(new AppUpdateStatus(AppUpdatePhase.Downloading, "2.0.0", "2.0.1", Progress: progress));
+    Require(updating.IsUpdateProgressVisible && !updating.IsUpdateProgressIndeterminate && updating.UpdateProgress == progress &&
+        updating.UpdateProgressText == $"Đang tải bản cập nhật 2.0.1 · {progress}%",
+        $"Downloading displays the reported {progress} percent.");
+    Require(updateNotifications.Contains("UpdateProgress") && updateNotifications.Contains("UpdateProgressText"),
+        $"A download progress callback refreshes the visible {progress} percent without requiring a new phase.");
+}
+updating.SetUpdate(new AppUpdateStatus(AppUpdatePhase.Error, "2.0.0", "2.0.1", Progress: 100, Error: "failure"));
+Require(!updating.IsUpdateProgressVisible && !updating.IsUpdateProgressIndeterminate && updating.UpdateProgress == 0 &&
+    updating.UpdateProgressText == string.Empty, "A failed download clears its previous percentage.");
+updating.SetUpdate(new AppUpdateStatus(AppUpdatePhase.Downloading, "2.0.0", "2.0.1", Progress: 37));
+updating.SetUpdate(new AppUpdateStatus(AppUpdatePhase.Idle, "2.0.0"));
+Require(!updating.IsUpdateProgressVisible && updating.UpdateProgress == 0 && updating.UpdateProgressText == string.Empty,
+    "Returning to idle after a canceled download clears its previous percentage.");
 Require(updateSaves == 0 && requestedChecks == 0 && requestedRestarts == 0,
     "Status refreshes neither save settings nor invoke update actions.");
 
@@ -138,6 +175,11 @@ updating.SetUpdateActionsEnabled(true);
 updating.CheckForUpdatesCommand.Execute(null);
 updating.RestartForUpdateCommand.Execute(null);
 Require(requestedChecks == 1 && requestedRestarts == 1, "An enabled action gate cannot bypass the backend status guards.");
+updating.SetUpdateActionsEnabled(false);
+Require(updating.OpenLogFolderCommand.CanExecute(null), "Opening the log folder remains available while update actions are busy.");
+updating.OpenLogFolderCommand.Execute(null);
+Require(requestedLogFolders == 1 && requestedChecks == 1 && requestedRestarts == 1 && updateSaves == 0,
+    "Opening the log folder invokes its callback once without updating or saving settings.");
 
 var restartAttempts = 0;
 MainWindowViewModel? restarting = null;
@@ -148,7 +190,7 @@ restarting = new MainWindowViewModel(baseline, ready, _ => { }, () => { }, () =>
     Require(!restarting.CheckForUpdatesCommand.CanExecute(null) && !restarting.RestartForUpdateCommand.CanExecute(null),
         "Restart preparation disables both commands.");
     restarting.SetUpdate(ready with { Error = "apply failed" });
-});
+}, () => { });
 restarting.RestartForUpdateCommand.Execute(null);
 Require(restartAttempts == 1 && restarting.CanCheckForUpdates && restarting.CanRestartForUpdate && restarting.IsRestartVisible,
     "The existing failed-restart status refresh permits another attempt.");

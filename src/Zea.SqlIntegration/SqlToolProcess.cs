@@ -1,9 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
-#if DEBUG
 using System.Text.RegularExpressions;
-#endif
 
 namespace Zea.SqlIntegration;
 
@@ -120,10 +118,8 @@ internal static class SqlToolProcess
         }
     }
 
-    [Conditional("DEBUG")]
     private static void TraceError(string tool, string? dialect, string error)
     {
-#if DEBUG
         var parserPrefix = $"Could not parse {dialect}. ";
         if (tool == "Zea.SqlFormat" && error.StartsWith(parserPrefix, StringComparison.Ordinal))
         {
@@ -136,7 +132,6 @@ internal static class SqlToolProcess
         {
             SqlTrace.Log($"tool.failed tool={tool} kind=syntaxGuard");
         }
-#endif
     }
 
     private static void StopProcess(Process process)

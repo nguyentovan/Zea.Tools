@@ -13,13 +13,14 @@ internal sealed class MainWindowViewModel : INotifyPropertyChanged
     private bool _updateActionsEnabled = true;
 
     internal MainWindowViewModel(FeatureSettings settings, AppUpdateStatus update,
-        Action<FeatureSettings> changeSettings, Action checkForUpdates, Action restartForUpdate)
+        Action<FeatureSettings> changeSettings, Action checkForUpdates, Action restartForUpdate, Action openLogFolder)
     {
         _settings = settings;
         _update = update;
         _changeSettings = changeSettings;
         _checkForUpdates = new ActionCommand(checkForUpdates, () => CanCheckForUpdates);
         _restartForUpdate = new ActionCommand(restartForUpdate, () => CanRestartForUpdate);
+        OpenLogFolderCommand = new ActionCommand(openLogFolder, () => true);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -70,8 +71,26 @@ internal sealed class MainWindowViewModel : INotifyPropertyChanged
     public bool CanCheckForUpdates => _updateActionsEnabled && _update.CanCheck;
     public bool CanRestartForUpdate => _updateActionsEnabled && _update.CanRestart;
     public bool IsRestartVisible => _update.CanRestart;
+    public bool IsUpdateProgressVisible => _update.Phase is AppUpdatePhase.Checking or AppUpdatePhase.Downloading
+        or AppUpdatePhase.Ready or AppUpdatePhase.Applying;
+    public bool IsUpdateProgressIndeterminate => _update.Phase is AppUpdatePhase.Checking or AppUpdatePhase.Applying;
+    public int UpdateProgress => _update.Phase switch
+    {
+        AppUpdatePhase.Downloading => _update.Progress,
+        AppUpdatePhase.Ready => 100,
+        _ => 0
+    };
+    public string UpdateProgressText => _update.Phase switch
+    {
+        AppUpdatePhase.Checking => "Đang kiểm tra cập nhật…",
+        AppUpdatePhase.Downloading => $"Đang tải bản cập nhật {_update.AvailableVersion} · {UpdateProgress}%",
+        AppUpdatePhase.Ready => $"Đã tải bản cập nhật {_update.AvailableVersion} · 100%. Sẵn sàng cập nhật và khởi động lại.",
+        AppUpdatePhase.Applying => "Đang áp dụng bản cập nhật…",
+        _ => string.Empty
+    };
     public ICommand CheckForUpdatesCommand => _checkForUpdates;
     public ICommand RestartForUpdateCommand => _restartForUpdate;
+    public ICommand OpenLogFolderCommand { get; }
 
     internal void SetSettings(FeatureSettings settings)
     {
@@ -92,6 +111,10 @@ internal sealed class MainWindowViewModel : INotifyPropertyChanged
         Changed(nameof(Title));
         Changed(nameof(CheckUpdateText));
         Changed(nameof(IsRestartVisible));
+        Changed(nameof(IsUpdateProgressVisible));
+        Changed(nameof(IsUpdateProgressIndeterminate));
+        Changed(nameof(UpdateProgress));
+        Changed(nameof(UpdateProgressText));
         RefreshUpdateCommands();
     }
 

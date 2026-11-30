@@ -1,13 +1,10 @@
 using System.Diagnostics;
-#if DEBUG
 using System.Threading.Channels;
-#endif
 
 namespace Zea.Explorer;
 
 public static class ExplorerTrace
 {
-#if DEBUG
     private static readonly Channel<string> Entries = Channel.CreateBounded<string>(new BoundedChannelOptions(512)
     {
         FullMode = BoundedChannelFullMode.DropOldest,
@@ -15,27 +12,19 @@ public static class ExplorerTrace
     });
 
     private static readonly Task Writer = Task.Run(WriteLog);
-#endif
 
-    [Conditional("DEBUG")]
     public static void Log(string message)
     {
-#if DEBUG
         var entry = $"{DateTimeOffset.Now:O} tick={Environment.TickCount64} {message}";
         Entries.Writer.TryWrite(entry);
-#endif
     }
 
-    [Conditional("DEBUG")]
     public static void Complete()
     {
-#if DEBUG
         Entries.Writer.TryComplete();
         Writer.Wait(TimeSpan.FromMilliseconds(300));
-#endif
     }
 
-#if DEBUG
     private static async Task WriteLog()
     {
         try
@@ -57,5 +46,4 @@ public static class ExplorerTrace
             Debug.WriteLine($"Could not write Explorer trace: {exception.Message}", "Zea.Tweakr.Explorer");
         }
     }
-#endif
 }

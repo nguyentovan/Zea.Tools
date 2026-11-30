@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
@@ -124,12 +125,28 @@ public partial class App : Application
             _window = new MainWindow
             {
                 DataContext = new MainWindowViewModel(_settings, _updater.Status,
-                    ChangeSettings, QueueUpdateCheck, RestartForUpdate)
+                    ChangeSettings, QueueUpdateCheck, RestartForUpdate, OpenLogFolder)
             };
             _window.ExitRequested += ExitApp;
         }
 
         return _window;
+    }
+
+    private void OpenLogFolder()
+    {
+        try
+        {
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Zea.Tweakr", "Logs");
+            Directory.CreateDirectory(directory);
+            Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            SqlTrace.Log($"app.openLogFolder.failed type={exception.GetType().Name} message=\"{exception.Message}\"");
+            ShowBackgroundToast($"Không thể mở thư mục log. {exception.Message}", NotificationType.Error);
+        }
     }
 
     private void ChangeSettings(FeatureSettings settings)
@@ -269,7 +286,10 @@ public partial class App : Application
                 notificationType = NotificationType.Success;
             }
             else if (outcome is SqlCatalogRefreshOutcome.Unavailable failure)
+            {
+                SqlTrace.Log($"completion.schema.unavailable reason={failure.Reason}");
                 message = SchemaFailureMessage(failure.Reason);
+            }
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }
         catch (Exception error)

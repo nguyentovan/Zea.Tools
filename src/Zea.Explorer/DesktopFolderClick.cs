@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia.Threading;
 
@@ -179,7 +178,6 @@ internal sealed class DesktopFolderClick : IDisposable
         }
     }
 
-    [Conditional("DEBUG")]
     private static void TraceDesktopPress(nint control, uint? previousTime, uint time, bool matched)
     {
         Dispatcher.UIThread.Post(() =>

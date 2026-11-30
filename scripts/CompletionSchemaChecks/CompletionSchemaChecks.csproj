@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Zea.SqlIntegration/Zea.SqlIntegration.csproj" />
     <Compile Include="../../src/Zea.Tweakr/Hotkeys/HotkeyChord.cs" Link="HotkeyChord.cs" />
+    <Compile Include="../../src/Zea.Tweakr/Hotkeys/WindowsHotkeys.cs" Link="WindowsHotkeys.cs" />
   </ItemGroup>
 </Project>

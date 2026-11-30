@@ -9,9 +9,9 @@ namespace Zea.SqlIntegration.Completion;
 
 public sealed partial class SqlCompletionHost
 {
-    private long _catalogInputGeneration;
+    private readonly SqlCatalogInputTracker _catalogInput = new();
 
-    public void ObserveUserInput() => Interlocked.Increment(ref _catalogInputGeneration);
+    public void ObserveUserInput(SqlCatalogInputKind kind) => _catalogInput.Observe(kind);
 
     public Task<SqlCatalogCaptureOutcome> CaptureCatalogAsync(SqlEditorSnapshot origin, CancellationToken ct = default,
         IProgress<SqlCatalogRefreshStage>? progress = null)
@@ -23,7 +23,7 @@ public sealed partial class SqlCompletionHost
             (SqlCatalogCaptureOutcome)new SqlCatalogCaptureOutcome.Unavailable(ct.IsCancellationRequested
                 ? SqlCatalogCaptureFailure.Cancelled : SqlCatalogCaptureFailure.TimedOut),
             new SqlCatalogCaptureOutcome.Unavailable(SqlCatalogCaptureFailure.QueryFailed), ct,
-            waitForCleanup: true, operationDeadline: TimeSpan.FromMinutes(2));
+            waitForCleanup: true, operationDeadline: TimeSpan.FromMinutes(3));
     }
 
     private SqlCatalogCaptureOutcome CaptureCatalog(SqlEditorSnapshot origin, CancellationToken token,
@@ -36,12 +36,14 @@ public sealed partial class SqlCompletionHost
         if (!process.ProcessName.Equals("ssms", StringComparison.OrdinalIgnoreCase)) return Unavailable(SqlCatalogCaptureFailure.UnsupportedEditor);
         if (string.IsNullOrWhiteSpace(origin.ServerHint) || string.IsNullOrWhiteSpace(origin.DatabaseHint) ||
             string.IsNullOrWhiteSpace(origin.PrincipalHint)) return Unavailable(SqlCatalogCaptureFailure.StaleContext);
-        var generation = Interlocked.Read(ref _catalogInputGeneration);
+        var generation = _catalogInput.Current.Generation;
         var original = Capture(token);
         if (original?.Element is null || !Matches(origin, original.Snapshot) || !Quiet(generation) || ModifiersHeld())
             return Unavailable(SqlCatalogCaptureFailure.StaleContext);
         var originalScript = ScriptContainer(original.Element);
-        if (originalScript is null || !ActiveDocument(original.Element)) return Unavailable(SqlCatalogCaptureFailure.UnsupportedTransport);
+        var originalDocumentRuntimeId = RuntimeId(original.Element);
+        if (originalScript is null || string.IsNullOrEmpty(originalDocumentRuntimeId) || !ActiveDocument(original.Element))
+            return Unavailable(SqlCatalogCaptureFailure.UnsupportedTransport);
         var nonce = Guid.NewGuid();
         var query = SqlServerSchemaProtocol.Query(nonce);
         if (query.Length > MaximumInsertionLength) return Unavailable(SqlCatalogCaptureFailure.CatalogTooLarge);
@@ -61,7 +63,8 @@ public sealed partial class SqlCompletionHost
             }
             token.ThrowIfCancellationRequested();
             if (!Quiet(generation) || !Matches(origin, Capture(token)?.Snapshot ?? origin with { EditorIdentity = "" }) ||
-                !FocusMatches(original.Context) || !ActiveDocument(original.Element)) return Unavailable(SqlCatalogCaptureFailure.StaleContext);
+                !FocusMatches(original.Context) || !ActiveDocument(original.Element))
+                throw new CaptureRejected(SqlCatalogCaptureFailure.StaleContext);
             progress?.Report(SqlCatalogRefreshStage.PreparingQuery);
             SqlTrace.Log("completion.schema.stage stage=newQuery");
             SendCatalogChord(0x4E, true, generation, original.Context);
@@ -109,9 +112,10 @@ public sealed partial class SqlCompletionHost
                     {
                         if (!ScratchHintsMatch(scratch)) { Thread.Sleep(80); continue; }
                         progress?.Report(SqlCatalogRefreshStage.VerifyingSchema);
-                        catalog = SqlServerSchemaProtocol.Parse(text, nonce);
-                        if (catalog.Identity.Database != origin.DatabaseHint || catalog.Identity.OriginalLogin != origin.PrincipalHint)
+                        var parsed = SqlServerSchemaProtocol.Parse(text, nonce);
+                        if (parsed.Identity.Database != origin.DatabaseHint || parsed.Identity.OriginalLogin != origin.PrincipalHint)
                             throw new CaptureRejected(SqlCatalogCaptureFailure.InheritedContextMismatch);
+                        catalog = parsed;
                         scratch.Executing = false;
                         SqlTrace.Log("completion.schema.stage stage=resultVerified");
                         break;
@@ -124,7 +128,7 @@ public sealed partial class SqlCompletionHost
         catch (CaptureRejected error)
         {
             reason = error.Reason;
-            SqlTrace.Log($"completion.schema.rejected reason={reason}");
+            SqlTrace.Log($"completion.schema.rejected reason={reason}{InputChangeDiagnostic(generation)}");
         }
         catch (OperationCanceledException) { reason = SqlCatalogCaptureFailure.TimedOut; }
         catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or DecoderFallbackException or FormatException)
@@ -141,13 +145,20 @@ public sealed partial class SqlCompletionHost
                     try { progress?.Report(SqlCatalogRefreshStage.RestoringEditor); }
                     finally
                     {
-                        try { restored = CleanupScratch(scratch, original); }
+                        try { restored = CleanupScratch(scratch, original, originalDocumentRuntimeId); }
                         catch (Exception error) when (IsProviderError(error) || error is CaptureRejected)
                         { SqlTrace.Log($"completion.schema.cleanupFailed type={error.GetType().Name} reason={(error as CaptureRejected)?.Reason}"); }
                     }
                 }
             }
-            finally { clipboard?.RestoreAsync().GetAwaiter().GetResult(); }
+            finally
+            {
+                try { clipboard?.RestoreAsync().GetAwaiter().GetResult(); }
+                finally
+                {
+                    SqlTrace.Log($"completion.schema.finished captureReason={(catalog is null ? reason.ToString() : "verified")} catalogVerified={catalog is not null} cleanupOutcome={(scratch is null ? "notRequired" : restored ? "restored" : "incomplete")} outcome={(scratch is not null && !restored ? "CleanupIncomplete" : catalog is null ? reason.ToString() : "Captured")}{InputChangeDiagnostic(generation)}");
+                }
+            }
         }
         if (scratch is not null && !restored) return Unavailable(SqlCatalogCaptureFailure.CleanupIncomplete);
         return catalog is null ? Unavailable(reason) : new SqlCatalogCaptureOutcome.Captured(catalog);
@@ -181,50 +192,135 @@ public sealed partial class SqlCompletionHost
         }
     }
 
-    private bool CleanupScratch(ScratchLease scratch, EditorCapture original)
+    private bool CleanupScratch(ScratchLease scratch, EditorCapture original, string originalDocumentRuntimeId)
     {
-        RequireScratchResult(scratch);
-        if (scratch.Executing) return false;
-        var currentText = scratch.Capture.Document.ReadText();
-        if (currentText != scratch.Query && currentText != "") return false;
-        scratch.Capture.Element!.SetFocus();
-        WaitScratchFocus(scratch, CancellationToken.None);
-        if (currentText.Length != 0)
+        var cleanupStarted = Environment.TickCount64;
+        var phase = "validateScratch";
+        try
         {
-            RequireScratch(scratch, scratch.Query);
-            var range = scratch.Capture.Document.Range(scratch.Query, new CompletionSpan(0, scratch.Query.Length), CancellationToken.None);
-            if (range is null || range.ReadText() != scratch.Query || !range.Select(CancellationToken.None)) return false;
-            RequireScratch(scratch, scratch.Query);
-            if (scratch.Capture.Document.ReadSelection(scratch.Query) != new CompletionSpan(0, scratch.Query.Length)) return false;
-            SendCatalogChord(0x08, false, scratch.Generation, scratch.Capture.Context);
-            var start = Environment.TickCount64;
-            while (scratch.Capture.Document.ReadText() != "" && Environment.TickCount64 - start < 800)
+            RequireScratchResult(scratch);
+            if (scratch.Executing) return Failed("queryStillExecuting");
+            var currentText = scratch.Capture.Document.ReadText();
+            if (currentText != scratch.Query && currentText != "") return Failed("queryTextChanged");
+            phase = "focusScratch";
+            RequireQuiet(scratch.Generation, scratch.Capture.Snapshot.Window);
+            scratch.Capture.Element!.SetFocus();
+            WaitScratchFocus(scratch, CancellationToken.None);
+            if (currentText.Length != 0)
             {
+                phase = "selectQuery";
+                RequireScratch(scratch, scratch.Query);
+                var range = scratch.Capture.Document.Range(scratch.Query, new CompletionSpan(0, scratch.Query.Length), CancellationToken.None);
+                if (range is null) return Failed("rangeUnavailable");
+                if (range.ReadText() != scratch.Query) return Failed("rangeTextChanged");
                 RequireQuiet(scratch.Generation, scratch.Capture.Snapshot.Window);
-                Thread.Sleep(25);
+                if (!range.Select(CancellationToken.None)) return Failed("selectionUnavailable");
+                RequireScratch(scratch, scratch.Query);
+                if (scratch.Capture.Document.ReadSelection(scratch.Query) != new CompletionSpan(0, scratch.Query.Length))
+                    return Failed("selectionMismatch");
+                phase = "clearQuery";
+                SendCatalogChord(0x08, false, scratch.Generation, scratch.Capture.Context);
+                var start = Environment.TickCount64;
+                while (scratch.Capture.Document.ReadText() != "" && Environment.TickCount64 - start < 800)
+                {
+                    RequireQuiet(scratch.Generation, scratch.Capture.Snapshot.Window);
+                    Thread.Sleep(25);
+                }
+                if (scratch.Capture.Document.ReadText() != "") return Failed("clearTimedOut");
             }
-        }
-        RequireScratch(scratch, "");
-        SendCatalogChord(0x57, true, scratch.Generation, scratch.Capture.Context);
-        var started = Environment.TickCount64;
-        var discardInvoked = false;
-        while (Environment.TickCount64 - started < 1200)
-        {
-            if (!Quiet(scratch.Generation) || ModifiersHeld()) return false;
-            var foreground = GetForegroundWindow();
-            if (!discardInvoked && TryDiscardOwnedScratch(scratch, foreground))
+            phase = "closeScratch";
+            RequireScratch(scratch, "");
+            SendCatalogChord(0x57, true, scratch.Generation, scratch.Capture.Context);
+            var started = Environment.TickCount64;
+            var discardInvoked = false;
+            var restore = new SsmsCatalogEditorRestore(original.Snapshot, originalDocumentRuntimeId);
+            string? previousDiagnostic = null;
+            SsmsCatalogRestoreObservation observation = default;
+            SsmsCatalogRestoreDecision decision = default;
+            phase = "restoreOriginal";
+            while (Environment.TickCount64 - started < 4000)
             {
-                discardInvoked = true;
-                started = Environment.TickCount64;
+                var quiet = Quiet(scratch.Generation);
+                var modifiersHeld = ModifiersHeld();
+                if (!quiet || modifiersHeld)
+                {
+                    observation = ObserveOriginal() with { Quiet = quiet, ModifiersHeld = modifiersHeld };
+                    decision = restore.Observe(observation);
+                    TraceRestore("failed");
+                    return false;
+                }
+                var foreground = GetForegroundWindow();
+                if (!discardInvoked && TryDiscardOwnedScratch(scratch, foreground))
+                {
+                    discardInvoked = true;
+                    SqlTrace.Log($"completion.schema.cleanup phase=discardScratch outcome=pending reason=ownedDiscardInvoked elapsedMs={Environment.TickCount64 - cleanupStarted}");
+                    Thread.Sleep(30);
+                    continue;
+                }
+                observation = ObserveOriginal();
+                decision = restore.Observe(observation);
+                if (decision.Action == SsmsCatalogRestoreAction.Capture)
+                {
+                    var current = Capture(CancellationToken.None);
+                    observation = ObserveOriginal(current, captureAttempted: true);
+                    decision = restore.Observe(observation);
+                    if (decision.Action == SsmsCatalogRestoreAction.Restored)
+                    {
+                        if (current is not null && current.Context.ThreadId != original.Context.ThreadId)
+                            decision = decision with { Action = SsmsCatalogRestoreAction.Reject, Reason = "originalThreadChanged" };
+                        else if (current is null || !FocusMatches(current.Context))
+                            decision = decision with { Action = SsmsCatalogRestoreAction.Reject, Reason = "freshFocusChanged" };
+                        else
+                        {
+                            RequireQuiet(scratch.Generation, original.Snapshot.Window);
+                            TraceRestore("restored");
+                            return true;
+                        }
+                    }
+                }
+                TraceRestore(decision.Action == SsmsCatalogRestoreAction.Reject ? "failed" : "pending");
+                if (decision.Action == SsmsCatalogRestoreAction.Reject) return false;
+                if (decision.Action == SsmsCatalogRestoreAction.FocusOriginal)
+                {
+                    if (!ActiveDocument(original.Element!) || RuntimeId(original.Element!) != originalDocumentRuntimeId)
+                        return Failed("originalChangedBeforeFocus");
+                    RequireQuiet(scratch.Generation, original.Snapshot.Window);
+                    original.Element!.SetFocus();
+                    continue;
+                }
                 Thread.Sleep(30);
-                continue;
             }
-            if (foreground != original.Snapshot.Window) { Thread.Sleep(30); continue; }
-            if (FocusMatches(original.Context) && ActiveDocument(original.Element!))
-                return Matches(original.Snapshot, Capture(CancellationToken.None)?.Snapshot ?? original.Snapshot with { EditorIdentity = "" });
-            Thread.Sleep(30);
+            decision = decision with { Reason = "restoreTimedOut" };
+            TraceRestore("failed");
+            return false;
+
+            SsmsCatalogRestoreObservation ObserveOriginal(EditorCapture? current = null, bool captureAttempted = false) => new(
+                OldFocusMatches: FocusMatches(original.Context), OriginalActive: ActiveDocument(original.Element!),
+                ForegroundMatches: GetForegroundWindow() == original.Snapshot.Window, Quiet: Quiet(scratch.Generation),
+                ModifiersHeld: ModifiersHeld(), RetainedDocumentMatches: RuntimeId(original.Element!) == originalDocumentRuntimeId,
+                CaptureAttempted: captureAttempted, Snapshot: current?.Snapshot,
+                DocumentRuntimeId: current?.Element is { } element ? RuntimeId(element) : null);
+
+            void TraceRestore(string outcome)
+            {
+                var comparison = decision.Comparison;
+                var diagnostic = $"phase=restoreOriginal outcome={outcome} action={decision.Action} reason={decision.Reason} oldFocusMatches={observation.OldFocusMatches} originalActive={observation.OriginalActive} foreground={observation.ForegroundMatches} quiet={observation.Quiet} modifiersHeld={observation.ModifiersHeld} focusRequested={restore.FocusRequested} captureAvailable={comparison.CaptureAvailable} retainedDocumentMatches={observation.RetainedDocumentMatches} documentMatches={comparison.DocumentMatches} textMatches={comparison.TextMatches} selectionMatches={comparison.SelectionMatches} caretMatches={comparison.CaretMatches} contextMatches={comparison.ContextMatches}{(!observation.Quiet ? InputChangeDiagnostic(scratch.Generation) : "")}";
+                if (diagnostic == previousDiagnostic) return;
+                previousDiagnostic = diagnostic;
+                SqlTrace.Log($"completion.schema.cleanup {diagnostic} elapsedMs={Environment.TickCount64 - cleanupStarted}");
+            }
         }
-        return false;
+        catch (Exception error) when (IsProviderError(error) || error is CaptureRejected)
+        {
+            SqlTrace.Log($"completion.schema.cleanup phase={phase} outcome=failed reason={(error as CaptureRejected)?.Reason.ToString() ?? "providerError"} type={error.GetType().Name} hresult=0x{error.HResult:X8} elapsedMs={Environment.TickCount64 - cleanupStarted}");
+            throw;
+        }
+
+        bool Failed(string reason)
+        {
+            SqlTrace.Log($"completion.schema.cleanup phase={phase} outcome=failed reason={reason} elapsedMs={Environment.TickCount64 - cleanupStarted}");
+            return false;
+        }
     }
 
     private bool TryDiscardOwnedScratch(ScratchLease scratch, nint foreground)
@@ -248,6 +344,7 @@ public sealed partial class SqlCompletionHost
             new PropertyCondition(AutomationElement.NameProperty, "Don't Save")));
         if (discard is null || !discard.Current.IsEnabled ||
             !discard.TryGetCurrentPattern(InvokePattern.Pattern, out var provider) || !Quiet(scratch.Generation) ||
+            ModifiersHeld() || GetForegroundWindow() != foreground ||
             AutomationElement.FocusedElement is not { } focused || !Within(focused, dialog)) return false;
         ((InvokePattern)provider).Invoke();
         SqlTrace.Log("completion.schema.stage stage=discardedOwnedScratch");
@@ -271,16 +368,23 @@ public sealed partial class SqlCompletionHost
         first.Dialect == second.Dialect && first.DatabaseHint == second.DatabaseHint && first.ServerHint == second.ServerHint &&
         first.PrincipalHint == second.PrincipalHint && first.PortHint == second.PortHint;
 
-    private bool Quiet(long generation) => Interlocked.Read(ref _catalogInputGeneration) == generation;
+    private bool Quiet(long generation) => _catalogInput.Current.Generation == generation;
+
+    private string InputChangeDiagnostic(long generation)
+    {
+        var kind = _catalogInput.Current.KindSince(generation);
+        return kind == SqlCatalogInputKind.None ? "" : $" inputKind={kind}";
+    }
 
     private void RequireQuiet(long generation, nint window)
     {
-        var quiet = Quiet(generation);
+        var input = _catalogInput.Current;
+        var quiet = input.Generation == generation;
         var foreground = GetForegroundWindow() == window;
         var modifiers = ModifiersHeld();
         if (!quiet || !foreground || modifiers)
         {
-            SqlTrace.Log($"completion.schema.inputChanged generationMatches={quiet} foregroundMatches={foreground} modifiersHeld={modifiers}");
+            SqlTrace.Log($"completion.schema.inputChanged generationMatches={quiet} foregroundMatches={foreground} modifiersHeld={modifiers} inputKind={input.KindSince(generation)}");
             throw new CaptureRejected(SqlCatalogCaptureFailure.StaleContext);
         }
     }

@@ -41,7 +41,7 @@ internal sealed class WindowsHotkeys : IDisposable
     internal nuint CompletionInputMarker { get; init; }
     internal Func<CompletionKeystroke, bool>? CompletionInput { get; set; }
     internal Action<nint>? CompletionPointerInput { get; set; }
-    internal Action? SqlUserInputObserved { get; set; }
+    internal Action<SqlCatalogInputKind>? SqlUserInputObserved { get; set; }
     internal Action<nint>? SchemaRequested { get; set; }
 
     public WindowsHotkeys(Action<nint, bool> sqlRequested, Action explorerRequested, Action<uint>? inputObserved = null)
@@ -198,12 +198,19 @@ internal sealed class WindowsHotkeys : IDisposable
     {
         if (code == 0 && CompletionInputMarker != 0 && Marshal.PtrToStructure<MouseHookInput>(data).ExtraInfo == CompletionInputMarker)
             return CallNextHookEx(mouseHook, code, message, data);
-        if (code == 0) SqlUserInputObserved?.Invoke();
+        if (code == 0) SqlUserInputObserved?.Invoke(ClassifyPointerInput(message));
         var handler = CompletionPointerInput;
         if (code == 0 && handler is not null && message is 0x0201 or 0x0204 or 0x0207 or 0x020B)
             handler(WindowFromPoint(Marshal.PtrToStructure<NativePoint>(data)));
         return CallNextHookEx(mouseHook, code, message, data);
     }
+
+    internal static SqlCatalogInputKind ClassifyPointerInput(nint message) => message switch
+    {
+        0x0200 => SqlCatalogInputKind.PointerMove,
+        0x020A or 0x020E => SqlCatalogInputKind.PointerWheel,
+        _ => SqlCatalogInputKind.PointerButton
+    };
 
     private nint OnKey(int code, nint message, nint data)
     {
@@ -215,7 +222,7 @@ internal sealed class WindowsHotkeys : IDisposable
             var keyIsDown = message == KeyDown || message == SystemKeyDown;
             if (CompletionInputMarker == 0 || input.ExtraInfo != CompletionInputMarker)
             {
-                SqlUserInputObserved?.Invoke();
+                SqlUserInputObserved?.Invoke(keyIsDown ? SqlCatalogInputKind.KeyDown : SqlCatalogInputKind.KeyUp);
                 if (completionSuppressed.Contains(key))
                 {
                     if (!keyIsDown)

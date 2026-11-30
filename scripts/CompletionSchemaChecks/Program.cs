@@ -21,6 +21,15 @@ if (args is ["--parse-result", var source, var run])
 }
 
 var checks = 0;
+Check(WindowsHotkeys.ClassifyPointerInput(0x0200) == Zea.SqlIntegration.SqlCatalogInputKind.PointerMove,
+    "WM_MOUSEMOVE is pointer movement rather than a catalog-canceling button input.");
+foreach (var message in new nint[] { 0x020A, 0x020E })
+    Check(WindowsHotkeys.ClassifyPointerInput(message) == Zea.SqlIntegration.SqlCatalogInputKind.PointerWheel,
+        "Vertical and horizontal wheel messages retain catalog cancellation.");
+foreach (var message in new nint[] { 0x0201, 0x0202, 0x0203, 0x0204, 0x0205, 0x0206,
+    0x0207, 0x0208, 0x0209, 0x020B, 0x020C, 0x020D, 0x1234 })
+    Check(WindowsHotkeys.ClassifyPointerInput(message) == Zea.SqlIntegration.SqlCatalogInputKind.PointerButton,
+        "Button and unrecognized pointer messages conservatively retain catalog cancellation.");
 var nonce = Guid.Parse("01234567-89ab-cdef-0123-456789abcdef");
 var identity = new SqlCatalogIdentity("tsql", "machine\\INSTANCE", "machine", "INSTANCE", "Catalog", 7,
     "cbe83a87-f924-4d26-a3ab-c94792455eb8", "sql_login", "sql_login", "catalog_user", "dbo", "Latin1_General_100_CS_AS", "[]");

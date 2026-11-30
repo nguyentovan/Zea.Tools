@@ -80,7 +80,7 @@ internal sealed class SqlCompletionController : IDisposable
         else CheckContext();
     }
 
-    internal void ObserveUserInput() => _host.ObserveUserInput();
+    internal void ObserveUserInput(SqlCatalogInputKind kind) => _host.ObserveUserInput(kind);
 
     internal async Task<SqlCatalogRefreshOutcome> RefreshSchemaAsync(nint originatingWindow, CancellationToken token,
         IProgress<SqlCatalogRefreshStage>? progress = null)

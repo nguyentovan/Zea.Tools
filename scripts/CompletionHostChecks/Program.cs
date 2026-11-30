@@ -36,6 +36,8 @@ Require(EditorConnectionHints.SsmsServer("SQLQuery2.sql - ...server.db (user)", 
 await HostSchedulingChecks.RunAsync();
 DBeaverSwtChecks.Run();
 UiaSqlTextChecks.Run();
+SsmsCatalogRestoreChecks.Run();
+SqlCatalogInputChecks.Run();
 Console.WriteLine("Host context, SWT, provider failure, and cleanup checks passed.");
 
 static void Require(bool condition, string message)

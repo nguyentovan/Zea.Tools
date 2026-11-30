@@ -17,7 +17,7 @@ public sealed partial class SqlCompletionHost
             return Unavailable(SqlCatalogCaptureFailure.UnsupportedEditor);
         if (string.IsNullOrWhiteSpace(origin.ServerHint) || string.IsNullOrWhiteSpace(origin.DatabaseHint) ||
             origin.PortHint is not (>= 1 and <= 65535)) return Unavailable(SqlCatalogCaptureFailure.StaleContext);
-        var generation = Interlocked.Read(ref _catalogInputGeneration);
+        var generation = _catalogInput.Current.Generation;
         var original = Capture(token);
         if (original?.Element is null || !Matches(origin, original.Snapshot) || !Quiet(generation) || ModifiersHeld())
             return Unavailable(SqlCatalogCaptureFailure.StaleContext);
@@ -158,7 +158,7 @@ public sealed partial class SqlCompletionHost
         catch (CaptureRejected error)
         {
             reason = error.Reason;
-            SqlTrace.Log($"completion.schema.pg rejected={reason}");
+            SqlTrace.Log($"completion.schema.pg rejected={reason}{InputChangeDiagnostic(generation)}");
         }
         catch (OperationCanceledException) { reason = SqlCatalogCaptureFailure.TimedOut; }
         catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or DecoderFallbackException or FormatException)
@@ -186,7 +186,14 @@ public sealed partial class SqlCompletionHost
                     }
                 }
             }
-            finally { clipboard?.RestoreAsync().GetAwaiter().GetResult(); }
+            finally
+            {
+                try { clipboard?.RestoreAsync().GetAwaiter().GetResult(); }
+                finally
+                {
+                    SqlTrace.Log($"completion.schema.pg.finished captureReason={(catalog is null ? reason.ToString() : "verified")} catalogVerified={catalog is not null} cleanupOutcome={(scratch is null ? "notRequired" : restored ? "restored" : "incomplete")} outcome={(scratch is not null && !restored ? "CleanupIncomplete" : catalog is null ? reason.ToString() : "Captured")}{InputChangeDiagnostic(generation)}");
+                }
+            }
         }
         if (scratch is not null && !restored) return Unavailable(SqlCatalogCaptureFailure.CleanupIncomplete);
         return catalog is null ? Unavailable(reason) : new SqlCatalogCaptureOutcome.Captured(catalog);

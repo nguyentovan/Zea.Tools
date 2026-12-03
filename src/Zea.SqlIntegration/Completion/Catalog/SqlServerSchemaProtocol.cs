@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Globalization;
+using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -74,8 +76,9 @@ internal static class SqlServerSchemaProtocol
             if (fields[^1] != "END") throw new InvalidDataException("Truncated schema frame.");
             if (fields[2] == "H")
             {
-                if (header is not null || fields.Length != 8 || fields[5] != "UTF16LE" || fields[6].Length != 64 ||
-                    !fields[6].All(IsHex) || !Number(fields[3], out bytes) || bytes < 2 || bytes > MaximumPayloadBytes || bytes % 2 != 0 ||
+                if (header is not null || fields.Length != 8 || fields[5] is not ("UTF16LE" or "GZIP_UTF16LE") || fields[6].Length != 64 ||
+                    !fields[6].All(IsHex) || !Number(fields[3], out bytes) || bytes < 2 || bytes > MaximumPayloadBytes ||
+                    fields[5] == "UTF16LE" && bytes % 2 != 0 ||
                     !Number(fields[4], out count) || count < 1 || count > MaximumFrames || count != (bytes * 2 + 127) / 128)
                     throw new InvalidDataException("Invalid schema header.");
                 header = fields;
@@ -102,6 +105,7 @@ internal static class SqlServerSchemaProtocol
         var payload = Convert.FromHexString(hex.ToString());
         if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(payload), Convert.FromHexString(header[6])))
             throw new InvalidDataException("Schema digest does not match.");
+        if (header[5] == "GZIP_UTF16LE") payload = Decompress(payload);
         var json = Utf16.GetString(payload);
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
         ValidateJson(document.RootElement);
@@ -132,6 +136,27 @@ internal static class SqlServerSchemaProtocol
                 fk.TargetColumns.Select(c => c.Name).ToArray())).ToArray(), types.Select(t => t.Name).ToArray());
         Validate(identity, snapshot);
         return new(identity, snapshot, DateTimeOffset.UtcNow);
+    }
+
+    private static byte[] Decompress(byte[] payload)
+    {
+        if (payload.Length < 18 || payload[0] != 0x1F || payload[1] != 0x8B || payload[2] != 8)
+            throw new InvalidDataException("Invalid compressed schema payload.");
+        var bytes = BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(payload.Length - 4));
+        if (bytes < 2 || bytes > MaximumPayloadBytes || bytes % 2 != 0)
+            throw new InvalidDataException("Invalid decompressed schema length.");
+        var decoded = new byte[bytes];
+        using var input = new MemoryStream(payload, writable: false);
+        using var gzip = new GZipStream(input, CompressionMode.Decompress);
+        var position = 0;
+        while (position < decoded.Length)
+        {
+            var read = gzip.Read(decoded.AsSpan(position));
+            if (read == 0) throw new InvalidDataException("Incomplete compressed schema payload.");
+            position += read;
+        }
+        if (gzip.ReadByte() != -1) throw new InvalidDataException("Invalid decompressed schema length.");
+        return decoded;
     }
 
     internal static void Validate(SqlCatalogIdentity identity, SqlCatalogSnapshot snapshot)
@@ -277,14 +302,22 @@ internal static class SqlServerSchemaProtocol
               FROM sys.types t JOIN sys.schemas s ON s.schema_id=t.schema_id ORDER BY s.name,t.name FOR JSON PATH),N'[]')) AS types
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER)) AS snapshot
         FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
-        DECLARE @bytes int=DATALENGTH(@payload), @hex varchar(max)=CONVERT(varchar(max),CONVERT(varbinary(max),@payload),2);
-        DECLARE @count int=(LEN(@hex)+127)/128, @hash varchar(64)=CONVERT(varchar(64),HASHBYTES('SHA2_256',CONVERT(varbinary(max),@payload)),2);
-        IF @bytes>__MAXIMUM_PAYLOAD_BYTES__ OR @count>__MAXIMUM_FRAMES__ THROW 50000,'Zea schema exceeds the capture limit.',1;
+        DECLARE @payloadBytes int=DATALENGTH(@payload);
+        IF @payloadBytes>__MAXIMUM_PAYLOAD_BYTES__ THROW 50000,'Zea schema exceeds the capture limit.',1;
+        DECLARE @transport varbinary(max)=COMPRESS(@payload), @codec varchar(12)='GZIP_UTF16LE';
+        IF DATALENGTH(@transport)>=@payloadBytes
+        BEGIN
+          SET @transport=CONVERT(varbinary(max),@payload);
+          SET @codec='UTF16LE';
+        END;
+        DECLARE @bytes int=DATALENGTH(@transport), @hex varchar(max)=CONVERT(varchar(max),@transport,2);
+        DECLARE @count int=(LEN(@hex)+127)/128, @hash varchar(64)=CONVERT(varchar(64),HASHBYTES('SHA2_256',@transport),2);
+        IF @count>__MAXIMUM_FRAMES__ THROW 50000,'Zea schema exceeds the capture limit.',1;
         ;WITH digits AS (SELECT i FROM (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) AS d(i)),
         n AS (SELECT TOP (@count) ROW_NUMBER() OVER (ORDER BY a.i,b.i,c.i,d.i,e.i,f.i) AS i
           FROM digits a CROSS JOIN digits b CROSS JOIN digits c CROSS JOIN digits d CROSS JOIN digits e CROSS JOIN digits f
           ORDER BY a.i,b.i,c.i,d.i,e.i,f.i), frames AS (
-          SELECT 0 AS ordering,CONVERT(nvarchar(200),'ZEA1|'+@nonce+'|H|'+CONVERT(varchar(10),@bytes)+'|'+CONVERT(varchar(10),@count)+'|UTF16LE|'+@hash+'|END') AS frame
+          SELECT 0 AS ordering,CONVERT(nvarchar(200),'ZEA1|'+@nonce+'|H|'+CONVERT(varchar(10),@bytes)+'|'+CONVERT(varchar(10),@count)+'|'+@codec+'|'+@hash+'|END') AS frame
           UNION ALL SELECT i,CONVERT(nvarchar(200),'ZEA1|'+@nonce+'|D|'+RIGHT('000000'+CONVERT(varchar(6),i),6)+'|'+RIGHT('000000'+CONVERT(varchar(6),@count),6)+'|'+SUBSTRING(@hex,(i-1)*128+1,128)+'|END') FROM n
           UNION ALL SELECT @count+1,CONVERT(nvarchar(200),'ZEA1|'+@nonce+'|F|'+CONVERT(varchar(10),@bytes)+'|'+CONVERT(varchar(10),@count)+'|'+@hash+'|END'))
         SELECT frame AS ZeaSchemaFrame FROM frames ORDER BY ordering;

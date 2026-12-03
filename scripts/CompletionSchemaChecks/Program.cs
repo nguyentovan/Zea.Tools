@@ -1,6 +1,10 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 using Zea.SqlFormat.Completion;
@@ -68,6 +72,40 @@ var largeResult = SqlServerSchemaProtocol.Parse(Frames(largeJson, nonce), nonce)
 Check(largeResult.Snapshot.Relations.Count == 6000 && largeResult.Snapshot.Relations.Sum(r => r.Columns.Count) == 18000 &&
     largeResult.Snapshot.Relations[^1].Columns[0].Name == columns[0].Name,
     "A large framed capture reconstructs every relation, column, and Unicode name.");
+var compressedPayload = Compress(Encoding.Unicode.GetBytes(largeJson));
+var compressedFrames = TransportFrames(compressedPayload, nonce, "GZIP_UTF16LE");
+var compressedResult = SqlServerSchemaProtocol.Parse(compressedFrames, nonce);
+Check(largeJson.Contains("Ký tự", StringComparison.Ordinal) &&
+    JsonSerializer.Serialize(compressedResult.Snapshot, SqlServerSchemaProtocol.JsonOptions) ==
+    JsonSerializer.Serialize(largeResult.Snapshot, SqlServerSchemaProtocol.JsonOptions),
+    "A large gzip capture preserves the complete catalog and literal UTF-16 Unicode names.");
+var oddGzip = Enumerable.Range(0, 32).Select(padding => Compress(Encoding.Unicode.GetBytes(json + new string(' ', padding))))
+    .First(payload => payload.Length % 2 != 0);
+Check(SqlServerSchemaProtocol.Parse(TransportFrames(oddGzip, nonce, "GZIP_UTF16LE"), nonce).Snapshot.Relations.Count == 500,
+    "An odd gzip transport byte count is valid for an even UTF-16 payload.");
+Reject(compressedFrames.Replace("|GZIP_UTF16LE|", "|UNKNOWN|", StringComparison.Ordinal), "Unknown transport codecs are rejected.");
+var badGzip = (byte[])compressedPayload.Clone();
+badGzip[0] = 0;
+Reject(TransportFrames(badGzip, nonce, "GZIP_UTF16LE"), "A bad gzip header with a valid transport digest is rejected.");
+badGzip = (byte[])compressedPayload.Clone();
+badGzip[^8] ^= 1;
+Reject(TransportFrames(badGzip, nonce, "GZIP_UTF16LE"), "A bad gzip CRC with a valid transport digest is rejected.");
+for (var removed = 1; removed <= 8; removed++)
+    Reject(TransportFrames(compressedPayload[..^removed], nonce, "GZIP_UTF16LE"),
+        $"A gzip footer missing {removed} bytes is rejected even with a valid transport digest.");
+Reject(TransportFrames(compressedPayload[..(compressedPayload.Length / 2)].Concat(compressedPayload[^8..]).ToArray(), nonce, "GZIP_UTF16LE"),
+    "A truncated gzip body with its original footer and a valid transport digest is rejected.");
+Reject(TransportFrames(Compress([0, 0, 0]), nonce, "GZIP_UTF16LE"), "An odd decompressed UTF-16 byte count is rejected.");
+var maximumPayload = Encoding.Unicode.GetBytes(json.PadRight(SqlServerSchemaProtocol.MaximumPayloadBytes / 2));
+Check(SqlServerSchemaProtocol.Parse(TransportFrames(Compress(maximumPayload), nonce, "GZIP_UTF16LE"), nonce).Snapshot.Relations.Count == 500,
+    "A gzip payload exactly at the 16 MiB decompressed limit is accepted.");
+var oversizedPayload = new byte[maximumPayload.Length + 2];
+maximumPayload.CopyTo(oversizedPayload, 0);
+var oversizedGzip = Compress(oversizedPayload);
+Reject(TransportFrames(oversizedGzip, nonce, "GZIP_UTF16LE"), "A small gzip payload expanding beyond 16 MiB is rejected.",
+    "Invalid decompressed schema length.");
+BinaryPrimitives.WriteUInt32LittleEndian(oversizedGzip.AsSpan(oversizedGzip.Length - 4), SqlServerSchemaProtocol.MaximumPayloadBytes);
+Reject(TransportFrames(oversizedGzip, nonce, "GZIP_UTF16LE"), "A forged gzip size cannot bypass the decompressed limit.");
 var oversizedHeader = $"ZEA1|{nonce:N}|H|{SqlServerSchemaProtocol.MaximumPayloadBytes + 2}|{SqlServerSchemaProtocol.MaximumFrames + 1}|UTF16LE|{new string('0', 64)}|END\r\n";
 try
 {
@@ -76,6 +114,7 @@ try
 }
 catch (InvalidDataException error) when (error.Message == "Invalid schema header.")
 { Check(true, "An oversized payload is rejected at the schema header before reading data frames."); }
+Reject(oversizedHeader.Replace("|UTF16LE|", "|GZIP_UTF16LE|", StringComparison.Ordinal), "The compressed transport retains the independent header byte limit.");
 var lines = valid.Split('\n');
 Reject(string.Join('\n', lines[..^2]), "A missing footer is rejected.");
 Reject(string.Join('\n', lines.Where((_, i) => i != 3)), "A missing data frame is rejected.");
@@ -116,8 +155,11 @@ Check(query.Length <= 16384 && !query.Contains("__", StringComparison.Ordinal), 
 Check(SqlServerSchemaProtocol.MaximumPayloadBytes == 16 * 1024 * 1024 &&
     SqlServerSchemaProtocol.MaximumFrames == SqlServerSchemaProtocol.MaximumPayloadBytes / 64 &&
     SqlServerSchemaProtocol.MaximumResultCharacters == SqlServerSchemaProtocol.MaximumPayloadBytes * 4 &&
-    query.Contains(FormattableString.Invariant($"IF @bytes>{SqlServerSchemaProtocol.MaximumPayloadBytes} OR @count>{SqlServerSchemaProtocol.MaximumFrames} THROW"), StringComparison.Ordinal),
-    "The SQL producer and parser share the 16 MiB payload and derived frame limits.");
+    query.Contains(FormattableString.Invariant($"IF @payloadBytes>{SqlServerSchemaProtocol.MaximumPayloadBytes} THROW"), StringComparison.Ordinal) &&
+    query.IndexOf("IF @payloadBytes>", StringComparison.Ordinal) < query.IndexOf("COMPRESS(@payload)", StringComparison.Ordinal) &&
+    query.Contains(FormattableString.Invariant($"IF @count>{SqlServerSchemaProtocol.MaximumFrames} THROW"), StringComparison.Ordinal) &&
+    query.Contains("HASHBYTES('SHA2_256',@transport)", StringComparison.Ordinal),
+    "SQL bounds the uncompressed payload before compression and shares the transport digest and frame limits with the parser.");
 
 Check(EditorConnectionHints.SsmsServer("SQLQuery.sql - host.Catalog (sql_login (17))* - SQLQuery.sql - host.Catalog (sql_login (17))* - Microsoft SQL Server Management Studio", "Catalog") == "host",
     "Duplicated SSMS captions select the complete final connection.");
@@ -350,6 +392,7 @@ finally
     Directory.Delete(directory);
 }
 Console.WriteLine($"Schema protocol, cache, context, SQL syntax, and hotkey checks passed. {checks}/{checks}.");
+if (args is ["--compare-protocol"]) CompareProtocol(largeJson, nonce, largeSnapshot);
 
 void Check(bool condition, string message)
 {
@@ -371,11 +414,11 @@ HotkeyChord BeginSqlChord(bool format = true, bool convert = true, bool completi
     return sequence;
 }
 
-void Reject(string text, string message)
+void Reject(string text, string message, string? expectedError = null)
 {
     try { SqlServerSchemaProtocol.Parse(text, nonce); }
     catch (Exception error) when (error is InvalidDataException or JsonException or FormatException or DecoderFallbackException)
-    { Check(true, message); return; }
+    { Check(expectedError is null || error.Message == expectedError, message); return; }
     throw new InvalidOperationException(message);
 }
 
@@ -399,20 +442,65 @@ static string Payload(Guid nonce, SqlCatalogIdentity identity, SqlCatalogSnapsho
             }),
             types = (snapshot.Types ?? []).Select(name => new { name })
         }
-    }, SqlServerSchemaProtocol.JsonOptions);
+    }, new JsonSerializerOptions(SqlServerSchemaProtocol.JsonOptions) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 
-static string Frames(string json, Guid nonce)
+static string Frames(string json, Guid nonce) => TransportFrames(Encoding.Unicode.GetBytes(json), nonce, "UTF16LE");
+
+static byte[] Compress(byte[] payload)
 {
-    var bytes = Encoding.Unicode.GetBytes(json);
+    using var output = new MemoryStream();
+    using (var gzip = new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true)) gzip.Write(payload);
+    return output.ToArray();
+}
+
+static string TransportFrames(byte[] bytes, Guid nonce, string codec)
+{
     var hex = Convert.ToHexString(bytes);
     var count = (hex.Length + 127) / 128;
     var hash = Convert.ToHexString(SHA256.HashData(bytes));
     var prefix = "ZEA1|" + nonce.ToString("N");
     var text = new StringBuilder("ZeaSchemaFrame\r\n" + new string('-', 200) + "\r\n");
-    text.AppendLine($"{prefix}|H|{bytes.Length}|{count}|UTF16LE|{hash}|END");
+    text.AppendLine($"{prefix}|H|{bytes.Length}|{count}|{codec}|{hash}|END");
     for (var i = 0; i < count; i++) text.AppendLine($"{prefix}|D|{(i + 1).ToString("D6", CultureInfo.InvariantCulture)}|{count.ToString("D6", CultureInfo.InvariantCulture)}|{hex.Substring(i * 128, Math.Min(128, hex.Length - i * 128))}|END");
     text.AppendLine($"{prefix}|F|{bytes.Length}|{count}|{hash}|END");
     return text.ToString();
+}
+
+static void CompareProtocol(string json, Guid nonce, SqlCatalogSnapshot expected)
+{
+    var raw = Encoding.Unicode.GetBytes(json);
+    var payloads = new[] { raw, Compress(raw) };
+    var codecs = new[] { "UTF16LE", "GZIP_UTF16LE" };
+    var texts = payloads.Select((payload, i) => TransportFrames(payload, nonce, codecs[i])).ToArray();
+    var expectedJson = JsonSerializer.Serialize(expected, SqlServerSchemaProtocol.JsonOptions);
+    var elapsed = new[] { new double[5], new double[5] };
+    var successful = 0;
+    foreach (var text in texts) Verify(SqlServerSchemaProtocol.Parse(text, nonce));
+    for (var run = 0; run < 5; run++)
+    for (var side = 0; side < texts.Length; side++)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var parsed = SqlServerSchemaProtocol.Parse(texts[side], nonce);
+        elapsed[side][run] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        Verify(parsed);
+        successful++;
+    }
+    Console.WriteLine("Local synthetic protocol comparison. Five alternating UTF16LE/GZIP_UTF16LE runs after one warmup each.");
+    Console.WriteLine($"Fixture: {expected.Relations.Count} relations, {expected.Relations.Sum(r => r.Columns.Count)} columns. Successful parses: {successful}/10. Logical processors: {Environment.ProcessorCount}.");
+    Console.WriteLine("codec,payload_bytes,data_frames,result_characters,parse_median_ms,parse_min_ms,parse_max_ms");
+    for (var side = 0; side < texts.Length; side++)
+    {
+        Array.Sort(elapsed[side]);
+        Console.WriteLine(FormattableString.Invariant($"{codecs[side]},{payloads[side].Length},{(payloads[side].Length + 63) / 64},{texts[side].Length},{elapsed[side][2]:F3},{elapsed[side][0]:F3},{elapsed[side][^1]:F3}"));
+    }
+    Console.WriteLine("Only Parse is timed, including frame validation, SHA256, decompression, JSON, and catalog validation. Complete snapshots are checked outside timing.");
+    Console.WriteLine("Serialization, .NET compression, framing, SQL Server, SSMS result reading, network transfer, and cache persistence are outside timing. This does not measure end-to-end capture speed.");
+
+    void Verify(SqlVerifiedCatalog parsed)
+    {
+        if (JsonSerializer.Serialize(parsed.Snapshot, SqlServerSchemaProtocol.JsonOptions) != expectedJson)
+            throw new InvalidOperationException("Protocol comparison returned a different catalog.");
+    }
 }
 
 sealed class ImmediateProgress<T>(Action<T> report) : IProgress<T>

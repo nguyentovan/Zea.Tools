@@ -12,6 +12,13 @@ namespace Zea.SqlFormat.Completion;
 
 public sealed class SqlCompletionEngine
 {
+    /// <summary>Prepares the shared term index for a catalog snapshot.</summary>
+    public static void PrepareCatalog(SqlCatalogSnapshot catalog, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        CompletionCatalogIndex.Get(catalog, cancellationToken);
+    }
+
     public CompletionBatch Complete(CompletionRequest request, SqlCatalogSnapshot catalog,
         CancellationToken cancellationToken = default)
         => Read(request, catalog, cancellationToken, false)?.Build() ?? CompletionBatch.Empty;
@@ -21,7 +28,7 @@ public sealed class SqlCompletionEngine
     {
         var builder = Read(request, catalog, cancellationToken, true);
         return builder?.Prepare() ?? new PreparedCompletion(request,
-            new CompletionSpan(request.CaretOffset, 0), CompletionBatch.Empty, [], false);
+            new CompletionSpan(request.CaretOffset, 0), CompletionBatch.Empty, null);
     }
 
     private static ProposalBuilder? Read(CompletionRequest request, SqlCatalogSnapshot catalog,
@@ -56,8 +63,9 @@ public sealed class SqlCompletionEngine
         private readonly QueryScope _scope;
         private readonly CaretName _name;
         private readonly CompletionRole _role;
-        private readonly List<CompletionItem> _items = [];
-        private readonly List<PreparedCompletionCandidate>? _candidates;
+        private readonly List<CompletionItem> _unfiltered = [];
+        private readonly List<CompletionCandidate> _candidates = [];
+        private readonly bool _canRefilter;
 
         internal ProposalBuilder(CompletionRequest request, SqlCatalogSnapshot catalog, CompletionDocument document,
             string dialect, CancellationToken cancellation, bool prepare)
@@ -73,17 +81,29 @@ public sealed class SqlCompletionEngine
             _scope = _path[^1];
             _name = InspectName();
             _role = InspectRole();
-            if (prepare && CanPrepareSite()) _candidates = [];
+            _canRefilter = prepare && CanPrepareSite();
         }
 
         internal PreparedCompletion Prepare()
         {
-            var initial = Build();
-            return new PreparedCompletion(_request, _name.Span, initial, _candidates?.ToArray() ?? [],
-                _candidates != null, HasGrammarKeywords());
+            var candidates = Collect();
+            return new PreparedCompletion(_request, _name.Span, BuildInitial(candidates), _canRefilter ? candidates : null,
+                HasGrammarKeywords());
         }
 
-        internal CompletionBatch Build()
+        internal CompletionBatch Build() => BuildInitial(Collect());
+
+        private CompletionBatch BuildInitial(CompletionCandidates candidates)
+        {
+            var span = _name.Span;
+            var expected = _request.Text.Substring(span.Start, span.Length);
+            var matches = candidates.FindItems(_name.Filter, span, expected, CompletionCandidateUsage.Initial, _cancellation);
+            var batch = PreparedCompletion.Rank(matches.Concat(_unfiltered));
+            Check();
+            return batch;
+        }
+
+        private CompletionCandidates Collect()
         {
             _cancellation.ThrowIfCancellationRequested();
             if (_name.Star)
@@ -107,10 +127,8 @@ public sealed class SqlCompletionEngine
                 else if (!_name.Qualifiers.IsEmpty && !VisibleSources().Any(s => CompletionSyntaxReader.Matches(s, _name.Qualifiers, _comparer)))
                     AddRoutines(true);
             }
-            if (_name.Qualifiers.IsEmpty && !_name.Star && !_name.Filter.StartsWith('@') && _role is not (CompletionRole.Type or CompletionRole.InsertColumns or CompletionRole.Routine))
-                AddKeywords();
-            _cancellation.ThrowIfCancellationRequested();
-            return PreparedCompletion.Rank(_items);
+            if (HasGrammarKeywords()) AddKeywords();
+            return new CompletionCandidates(_candidates, CompletionCatalogIndex.Get(_catalog, _cancellation), _cancellation);
         }
 
         private bool HasGrammarKeywords() => _name.Qualifiers.IsEmpty && !_name.Star &&
@@ -240,7 +258,9 @@ public sealed class SqlCompletionEngine
                 ((s.Name.Alias != null || !_name.Qualifiers.IsEmpty || sources.Length > 1) ? SourcePrefix(s) + "." : "") + Quote(c.Name, false))));
             if (text.Length == 0) return;
             var range = new CompletionSpan(_name.QualifiedStart, _name.Span.End - _name.QualifiedStart);
-            Add("Expand *", "Tuple columns expansion", CompletionKind.ColumnExpansion, "", text, 130, range, true);
+            var edit = new CompletionEdit(range, _request.Text.Substring(range.Start, range.Length), text, text.Length);
+            _unfiltered.Add(new CompletionItem("Expand *", "Tuple columns expansion", CompletionKind.ColumnExpansion,
+                "", CompletionSearchIndex.MatchScore + 130, edit));
         }
 
         private void AddRoutines(bool functions)
@@ -306,8 +326,8 @@ public sealed class SqlCompletionEngine
                         key.TargetColumns, key.SourceColumns);
                     var condition = forward ?? reverse;
                     if (condition == null) continue;
-                    var filter = key.SourceColumns.Concat(key.TargetColumns).FirstOrDefault(c => MatchesFilter(c)) ?? condition;
-                    Add(condition, "Foreign key join", CompletionKind.JoinCondition, filter, condition, 140);
+                    Add(condition, "Foreign key join", CompletionKind.JoinCondition, condition, condition, 140,
+                        alternateFilters: key.SourceColumns.Concat(key.TargetColumns).ToArray());
                 }
             }
         }
@@ -331,13 +351,14 @@ public sealed class SqlCompletionEngine
 
         private void AddKeywords()
         {
-            var words = KeywordsAt(_request.CaretOffset);
-            foreach (var word in words)
-                Add(word, "SQL keyword", CompletionKind.Keyword, word, word, 10, keywordCase: true, captureCandidate: false);
-            if (_candidates == null) return;
-            foreach (var word in _request.CaretOffset == _name.Span.Start ? words : KeywordsAt(_name.Span.Start))
-                _candidates.Add(new PreparedCompletionCandidate(word, "SQL keyword", CompletionKind.Keyword,
-                    word, word, 10, true, false));
+            var refilterSeparately = _canRefilter && _request.CaretOffset != _name.Span.Start;
+            foreach (var word in KeywordsAt(_request.CaretOffset))
+                Add(word, "SQL keyword", CompletionKind.Keyword, word, word, 10, keywordCase: true,
+                    usage: refilterSeparately ? CompletionCandidateUsage.Initial : CompletionCandidateUsage.Both);
+            if (refilterSeparately)
+                foreach (var word in KeywordsAt(_name.Span.Start))
+                    Add(word, "SQL keyword", CompletionKind.Keyword, word, word, 10, keywordCase: true,
+                        usage: CompletionCandidateUsage.Refilter);
         }
 
         private IEnumerable<string> KeywordsAt(int caretOffset)
@@ -365,7 +386,8 @@ public sealed class SqlCompletionEngine
                 CompletionRole.Join => PredicateKeywords,
                 _ => ExpressionKeywords
             };
-            var inspection = CompletionGrammarInspector.Inspect(_request.Text, caretOffset, _dialect, _cancellation);
+            var inspection = CompletionGrammarInspector.Inspect(_request.Text, caretOffset, _dialect, _cancellation,
+                out var hasCertainStatementStart);
             if (inspection.IsReliable)
             {
                 var policy = _dialect == "postgres" ? PostgresGrammarKeywords : TsqlGrammarKeywords;
@@ -374,27 +396,44 @@ public sealed class SqlCompletionEngine
                 var phraseStarts = phrases.Select(word => word[..word.IndexOf(' ')]).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 words = phrases.Concat(expected.Where(word => !phraseStarts.Contains(word)));
             }
+            else if (hasCertainStatementStart && CanRecoverImplicitStatementKeywords())
+            {
+                // A CTE requires a terminator before WITH in a T-SQL batch.
+                words = words.Concat(StatementKeywords.Where(word => word != "WITH"));
+            }
             return words;
         }
 
-        private void Add(string label, string detail, CompletionKind kind, string filter, string inserted, int priority,
-            CompletionSpan? range = null, bool bypassFilter = false, bool caretInsideParentheses = false,
-            bool keywordCase = false, bool captureCandidate = true)
+        private bool CanRecoverImplicitStatementKeywords()
         {
-            Check();
-            if (captureCandidate)
-                _candidates?.Add(new PreparedCompletionCandidate(label, detail, kind, filter, inserted,
-                    priority, keywordCase, caretInsideParentheses));
-            var match = bypassFilter ? 1_000_000 : CompletionMatching.Score(filter, _name.Filter, _cancellation);
-            if (match == 0) return;
-            if (keywordCase) inserted = PreparedCompletion.ApplyKeywordCase(inserted, _name.Filter);
-            var span = range ?? _name.Span;
-            var expected = _request.Text.Substring(span.Start, span.Length);
-            var edit = new CompletionEdit(span, expected, inserted, inserted.Length - (caretInsideParentheses ? 1 : 0));
-            _items.Add(new CompletionItem(label, detail, kind, filter, match + priority, edit));
+            if (_dialect != "tsql" || _role != CompletionRole.ClauseTail || _scope.CommandToken >= _scope.EndToken ||
+                !_tokens[_scope.CommandToken].Is("SELECT")) return false;
+            var sources = _scope.Sources;
+            if (sources.IsEmpty || sources[0] is DerivedSource || sources[0].Name.Span.End > _name.Span.Start ||
+                sources.Length > 1 && sources[1].Name.Span.Start < _name.Span.Start) return false;
+            var hasWord = _name.Span.Length != 0;
+            if (hasWord && !char.IsLetter(_request.Text[_name.Span.Start])) return false;
+            var next = _name.BeforeToken + (hasWord ? 2 : 1);
+            if (next >= _tokens.Length) return true;
+            var followedByParen = next + 1 < _tokens.Length && _tokens[next + 1].Is("(");
+            return _tokens[next].Text.ToUpperInvariant() switch
+            {
+                "." or "," or "FROM" or "WHERE" or "GROUP" or "ORDER" or "HAVING" or "UNION" or "EXCEPT" or
+                "INTERSECT" or "OPTION" or "FOR" or "JOIN" or "INNER" or "FULL" or "CROSS" or "OUTER" => false,
+                "WITH" => !followedByParen,
+                "LEFT" or "RIGHT" => followedByParen,
+                _ => true
+            };
         }
 
-        private bool MatchesFilter(string name) => CompletionMatching.Score(name, _name.Filter, _cancellation) > 0;
+        private void Add(string label, string detail, CompletionKind kind, string filter, string inserted, int priority,
+            bool caretInsideParentheses = false, bool keywordCase = false,
+            CompletionCandidateUsage usage = CompletionCandidateUsage.Both, IReadOnlyList<string>? alternateFilters = null)
+        {
+            Check();
+            _candidates.Add(new CompletionCandidate(label, detail, kind, filter, inserted, priority, keywordCase,
+                caretInsideParentheses, usage, alternateFilters));
+        }
 
         private bool SchemaMatches(string schema)
         {

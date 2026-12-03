@@ -61,6 +61,7 @@ internal sealed class SqlSchemaRefreshWindow : Window
         SqlCatalogRefreshStage.ReadingSchema => "Đang đọc schema từ kết nối hiện tại...",
         SqlCatalogRefreshStage.VerifyingSchema => "Đang kiểm tra dữ liệu schema...",
         SqlCatalogRefreshStage.RestoringEditor => "Đang khôi phục tab truy vấn ban đầu...",
+        SqlCatalogRefreshStage.BuildingIndex => "Đang chuẩn bị chỉ mục gợi ý...",
         SqlCatalogRefreshStage.SavingCache => "Đang lưu cache schema...",
         _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null)
     };

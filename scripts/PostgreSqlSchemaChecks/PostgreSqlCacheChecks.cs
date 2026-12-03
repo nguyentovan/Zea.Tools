@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Zea.SqlFormat.Completion;
 using Zea.SqlIntegration.Completion;
 
 internal static class PostgreSqlCacheChecks
@@ -22,6 +23,10 @@ internal static class PostgreSqlCacheChecks
             check(cache.GetSnapshot(origin with { EditorIdentity = "another-tab", Text = "", SchemaHint = "other_schema" }) is { } snapshot &&
                 snapshot.Relations.Count == catalog.Snapshot.Relations.Count && snapshot.SearchPath!.SequenceEqual(catalog.Snapshot.SearchPath!),
                 "A matching PostgreSQL tab reuses the complete catalog and captured search path.");
+            var previousSnapshot = cache.GetSnapshot(origin)!;
+            var previousIndex = CompletionCatalogIndex.GetPrepared(previousSnapshot);
+            check(previousIndex != null && catalog.Snapshot.Relations.All(relation => previousIndex.TryGetOrdinal(relation.Name, out _)),
+                "A published PostgreSQL snapshot has its index prewarmed for the entire catalog.");
             foreach (var dialect in new[] { "postgres", "POSTGRESQL", "PgSql" })
                 check(cache.GetSnapshot(origin with { Dialect = dialect }) is not null,
                     "PostgreSQL editor aliases map to the same postgres catalog engine.");
@@ -39,9 +44,11 @@ internal static class PostgreSqlCacheChecks
                 "A SQL Server tab cannot reuse a PostgreSQL catalog with an identical textual endpoint and database.");
             var restarted = new SqlEditorCatalogs(directory);
             await restarted.WarmAsync();
-            check(restarted.GetSnapshot(origin with { EditorIdentity = "after-restart" })?.Relations.Count == catalog.Snapshot.Relations.Count &&
+            var restored = restarted.GetSnapshot(origin with { EditorIdentity = "after-restart" });
+            check(restored?.Relations.Count == catalog.Snapshot.Relations.Count &&
+                CompletionCatalogIndex.GetPrepared(restored) is { } restoredIndex && !ReferenceEquals(previousIndex, restoredIndex) &&
                 restarted.GetSnapshot(tsql) is null,
-                "Restart restores the PostgreSQL file and preserves engine isolation.");
+                "Restart restores a ready PostgreSQL index and preserves engine isolation.");
             var text = await File.ReadAllTextAsync(file);
             using (var stored = JsonDocument.Parse(text))
             {
@@ -58,17 +65,19 @@ internal static class PostgreSqlCacheChecks
                     "A cancelled PostgreSQL save never replaces the file.");
             }
             var afterCancellation = await File.ReadAllBytesAsync(file);
-            check(previous.SequenceEqual(afterCancellation) && cache.GetSnapshot(origin)!.Relations.Count == catalog.Snapshot.Relations.Count,
-                "Cancelled PostgreSQL refresh preserves the complete previous file and memory snapshot.");
+            check(previous.SequenceEqual(afterCancellation) && ReferenceEquals(cache.GetSnapshot(origin), previousSnapshot) &&
+                ReferenceEquals(CompletionCatalogIndex.GetPrepared(previousSnapshot), previousIndex),
+                "Cancelled PostgreSQL refresh preserves the previous file, snapshot, and index.");
             using (var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 check(await cache.SaveAsync(origin, empty, CancellationToken.None) is SqlCatalogRefreshOutcome.Unavailable { Reason: SqlCatalogCaptureFailure.PersistenceFailed },
                     "A denied PostgreSQL replacement reports persistence failure.");
             }
             var afterFailure = await File.ReadAllBytesAsync(file);
-            check(previous.SequenceEqual(afterFailure) && cache.GetSnapshot(origin)!.Relations.Count == catalog.Snapshot.Relations.Count &&
+            check(previous.SequenceEqual(afterFailure) && ReferenceEquals(cache.GetSnapshot(origin), previousSnapshot) &&
+                ReferenceEquals(CompletionCatalogIndex.GetPrepared(previousSnapshot), previousIndex) &&
                 Directory.GetFiles(directory, "*.tmp").Length == 0,
-                "Failed PostgreSQL replacement preserves old bytes and memory and removes its temporary file.");
+                "Failed PostgreSQL replacement preserves the previous file, snapshot, and index, and removes its temporary file.");
             check(await cache.SaveAsync(tsql, catalog, CancellationToken.None) is SqlCatalogRefreshOutcome.Unavailable { Reason: SqlCatalogCaptureFailure.InheritedContextMismatch } &&
                 await cache.SaveAsync(origin, catalog with { Identity = catalog.Identity with { Engine = "tsql" } }, CancellationToken.None)
                     is SqlCatalogRefreshOutcome.Unavailable { Reason: SqlCatalogCaptureFailure.InheritedContextMismatch },
@@ -77,8 +86,9 @@ internal static class PostgreSqlCacheChecks
                 is SqlCatalogRefreshOutcome.Unavailable { Reason: SqlCatalogCaptureFailure.InheritedContextMismatch },
                 "A query-reported PostgreSQL port must match the inherited editor port.");
             check(await cache.SaveAsync(origin, empty, CancellationToken.None) is SqlCatalogRefreshOutcome.Saved &&
-                Directory.GetFiles(directory, "*.json").Length == 1 && cache.GetSnapshot(origin)!.Relations.Count == 0,
-                "A complete PostgreSQL refresh atomically overwrites the single endpoint/database file.");
+                Directory.GetFiles(directory, "*.json").Length == 1 && ReferenceEquals(cache.GetSnapshot(origin), empty.Snapshot) &&
+                CompletionCatalogIndex.GetPrepared(empty.Snapshot) is { } updatedIndex && !ReferenceEquals(previousIndex, updatedIndex),
+                "A complete PostgreSQL refresh atomically replaces the file and publishes the replacement index.");
             var anotherLogin = catalog with { Identity = catalog.Identity with { OriginalLogin = "second-authenticated-login" } };
             check(await cache.SaveAsync(origin, anotherLogin, CancellationToken.None) is SqlCatalogRefreshOutcome.Saved &&
                 Directory.GetFiles(directory, "*.json").Length == 1 && cache.GetSnapshot(origin) is not null &&
@@ -147,7 +157,8 @@ internal static class PostgreSqlCacheChecks
             }
             var restarted = new SqlEditorCatalogs(directory);
             await restarted.WarmAsync();
-            check(origins.All(editor => restarted.GetSnapshot(editor)?.Relations.Count == catalog.Snapshot.Relations.Count),
+            check(origins.All(editor => restarted.GetSnapshot(editor) is { } current && current.Relations.Count == catalog.Snapshot.Relations.Count &&
+                CompletionCatalogIndex.GetPrepared(current) != null),
                 "All 257 database files remain reusable after restart without an arbitrary catalog enumeration cap.");
         }
         finally

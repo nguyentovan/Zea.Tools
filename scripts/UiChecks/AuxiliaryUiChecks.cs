@@ -181,6 +181,26 @@ internal static class AuxiliaryUiChecks
                     "A fresh click still accepts exactly once after canceled drags and a right click.");
                 Require(ReferenceEquals(settings.FocusManager?.GetFocusedElement(), focused),
                     "Completion navigation and native pointer input preserve settings keyboard focus.");
+                var autoComplete = Tools.GetType("Zea.Tweakr.SqlCompletionController")!
+                    .GetMethod("ShouldAutoComplete", BindingFlags.Static | BindingFlags.NonPublic)!;
+                var commandEngine = new SqlCompletionEngine();
+                foreach (var command in new[] { "SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "DROP", "EXEC", "DECLARE", "MERGE", "TRUNCATE", "BEGIN", "COMMIT", "ROLLBACK" })
+                foreach (var length in new[] { 1, Math.Min(3, command.Length - 1), 1 })
+                {
+                    var prefix = command[..length].ToLowerInvariant();
+                    var text = "select * from aux_customers\n" + prefix;
+                    var request = new CompletionRequest(text, text.Length);
+                    var site = commandEngine.Prepare(request, catalog);
+                    var snapshot = new SqlEditorSnapshot(0, 0, "command-typing", text, text.Length, text.Length, 0,
+                        "tsql", new(20, 20, 1, 18), catalog.Database);
+                    Require((bool)autoComplete.Invoke(null, [snapshot])!,
+                        $"Typing or backspacing to {prefix} qualifies for automatic completion.");
+                    Show(site.Initial.Items.ToArray(), site);
+                    Layout(root);
+                    Require(popup.IsOpen && Read<bool>(completion, "IsVisible") &&
+                        list.Items.OfType<CompletionItem>().Any(item => item.Kind == CompletionKind.Keyword && item.Label == command),
+                        $"Typing or backspacing to {prefix} displays {command} in the actual popup without a semicolon.");
+                }
                 Show([]);
                 Require(!popup.IsOpen && !Read<bool>(completion, "IsVisible"), "An empty completion batch dismisses the popup.");
                 Show(items);
@@ -205,7 +225,8 @@ internal static class AuxiliaryUiChecks
             }
 
             CompletionItem Selected() => Read<CompletionItem>(completion, "Selected");
-            void Show(CompletionItem[] proposals) => Invoke(completion, "ShowResults", prepared, proposals, "UI checks", 20, 20, 18);
+            void Show(CompletionItem[] proposals, PreparedCompletion? site = null) =>
+                Invoke(completion, "ShowResults", site ?? prepared, proposals, "UI checks", 20, 20, 18);
         }
 
         void CheckSchemaRefresh()
@@ -230,6 +251,7 @@ internal static class AuxiliaryUiChecks
                     [SqlCatalogRefreshStage.ReadingSchema] = "Đang đọc schema từ kết nối hiện tại...",
                     [SqlCatalogRefreshStage.VerifyingSchema] = "Đang kiểm tra dữ liệu schema...",
                     [SqlCatalogRefreshStage.RestoringEditor] = "Đang khôi phục tab truy vấn ban đầu...",
+                    [SqlCatalogRefreshStage.BuildingIndex] = "Đang chuẩn bị chỉ mục gợi ý...",
                     [SqlCatalogRefreshStage.SavingCache] = "Đang lưu cache schema..."
                 };
                 Require(captions.Count == Enum.GetValues<SqlCatalogRefreshStage>().Length,

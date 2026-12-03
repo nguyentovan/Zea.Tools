@@ -27,7 +27,7 @@ internal static class Program
             ["performanceVerdict"] = "INCONCLUSIVE. There is no candidate comparison, profiled engine limiter or input-to-popup measurement.",
             ["timingScope"] = "Two monotonic timestamp reads bracket each synchronous engine API call. Request and catalog construction, validation and checksums are outside that interval.",
             ["allocationScope"] = "ApiAllocatedBytes sums current-thread allocation deltas around each API call, excluding checksums. WorkloadAllocatedBytes and process CPU cover the whole loop, including validation and checksums. Background-thread allocations are not counted.",
-            ["probableLimiter"] = "Inferred from source, sequential candidate matching, allocation and ranking in TryFilter, plus syntax and source analysis in Complete and Prepare. The limiter is not profiled.",
+            ["probableLimiter"] = "Inferred from source, catalog term matching, allocation and ranking in TryFilter, plus syntax, source analysis and scope bindings in Complete and Prepare. A cold catalog also builds its term index once. The limiter is not profiled.",
             ["limiterConfidence"] = "Low. Process CPU covers checksum work and runtime work as well as engine calls.",
             ["unexpectedErrors"] = 0,
             ["unexpectedCancellations"] = 0,

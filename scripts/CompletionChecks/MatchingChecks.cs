@@ -35,7 +35,7 @@ internal static class MatchingChecks
             Require(exact == 0 && fuzzy >= 6, "Exact and all five prefixes must precede fuzzy names");
             Require(tables.Where(i => i.Label.StartsWith("coi", StringComparison.OrdinalIgnoreCase)).All(i => i.Score > tables[fuzzy].Score), "Prefix score band overlapped fuzzy score");
         });
-        check("DBeaver first character fuzzy bonus", () =>
+        check("first character abbreviation bonus", () =>
         {
             var columns = Complete("SELECT c.ci| FROM dbo.customer c").Where(i => i.Kind == CompletionKind.Column).ToArray();
             Require(columns.Single(i => i.Label == "customer_id").Score > columns.Single(i => i.Label == "account_customer_id").Score, "First-character match did not receive a bonus");
@@ -60,6 +60,97 @@ internal static class MatchingChecks
             var request = Request("SELECT * FROM " + new string('a', 70) + "|");
             var first = engine.Complete(request, large).Items.Single(i => i.Kind == CompletionKind.Table);
             Require(first.Score > 0 && first == engine.Complete(request, large).Items.Single(i => i.Kind == CompletionKind.Table), "Long fuzzy score overflowed or changed");
+        });
+        check("prepared search preserves same name in multiple schemas", () =>
+        {
+            var duplicateNames = catalog with { Relations = [new("sales", "customer", false, []), .. catalog.Relations] };
+            var prepared = engine.Prepare(Request("SELECT * FROM cust|"), duplicateNames);
+            Require(prepared.TryFilter("customer", 8, out var batch), "Filter could not reuse the prepared site");
+            var edits = batch.Items.Where(i => i.Kind == CompletionKind.Table && i.Label == "customer").Select(i => i.Edit.NewText);
+            Require(edits.SequenceEqual(["customer", "sales.customer"]), "Searching one name dropped a schema-specific edit");
+            var qualified = engine.Complete(Request("SELECT * FROM sales.cust|"), duplicateNames);
+            Require(qualified.Items.Count(i => i.Kind == CompletionKind.Table && i.Label == "customer") == 1,
+                "A qualified search exceeded its schema");
+        });
+        check("quoted search treats punctuation and Unicode scalars literally", () =>
+        {
+            const string punctuation = "literal*?name";
+            const string supplementaryCase = "\U00010400Case";
+            const string smile = "label\U0001F600";
+            const string separateSurrogates = "\U0001F601_\U0001FA00";
+            var quoted = catalog with { Relations =
+            [
+                new("dbo", punctuation, false, []), new("dbo", "literal_name", false, []),
+                new("dbo", supplementaryCase, false, []), new("dbo", smile, false, []),
+                new("dbo", separateSurrogates, false, []), new("dbo", "\uE000name", false, [])
+            ] };
+            Table("*?", punctuation);
+            Table("\U00010428", supplementaryCase);
+            Table("\U0001F600", smile);
+
+            void Table(string filter, string expected)
+            {
+                var labels = engine.Complete(Request($"SELECT * FROM dbo.[{filter}|]"), quoted).Items
+                    .Where(i => i.Kind == CompletionKind.Table).Select(i => i.Label);
+                Require(labels.SequenceEqual([expected]), $"Unexpected literal search results for {filter}");
+            }
+        });
+        check("exact prefixes and abbreviations preserve their Unicode case rules", () =>
+        {
+            var caseVariants = catalog with { Relations =
+            [
+                new("dbo", "ſ", false, []), new("dbo", "ẞ", false, []), new("dbo", "K", false, []),
+                new("dbo", "ς", false, []), new("dbo", "ςuffix", false, [])
+            ] };
+            Require(Tables("S").Length == 0, "Ordinal lookup treated long s as an ASCII s");
+            Abbreviation("ß", "ẞ");
+            Abbreviation("k", "K");
+
+            var sigma = Tables("Σ");
+            Require(sigma.Select(i => i.Label).SequenceEqual(["ς", "ςuffix"]) &&
+                sigma[0].Score >= 3_000_000 && sigma[1].Score is >= 2_000_000 and < 3_000_000,
+                "Final sigma lost either its ordinal exact or prefix match");
+
+            var narrowScope = caseVariants with
+            {
+                Relations = [.. caseVariants.Relations, .. Enumerable.Range(0, 40).Select(i => new SqlCatalogRelation("other", $"outside_{i}", false, []))]
+            };
+            foreach (var filter in new[] { "S", "ß", "k", "Σ" })
+                Require(Tables(filter).SequenceEqual(Tables(filter, narrowScope)),
+                    "A narrow scope changed Unicode scores or exposed tables outside its schema");
+
+            CompletionItem[] Tables(string filter, SqlCatalogSnapshot? current = null) =>
+                engine.Complete(Request($"SELECT * FROM dbo.[{filter}|]"), current ?? caseVariants)
+                    .Items.Where(i => i.Kind == CompletionKind.Table).ToArray();
+
+            void Abbreviation(string filter, string label)
+            {
+                var item = Tables(filter).Single();
+                Require(item.Label == label && item.Score is >= 1_000_000 and < 2_000_000,
+                    "Invariant lowercase match escaped the abbreviation band");
+            }
+        });
+        check("join search uses the first matching key column before the condition", () =>
+        {
+            var joinCatalog = catalog with
+            {
+                Relations =
+                [
+                    new("dbo", "parent", false, [new("ac", "int")]),
+                    new("dbo", "child", false, [new("account_code", "int")])
+                ],
+                ForeignKeys = [new("dbo", "child", "dbo", "parent", ["account_code"], ["ac"])]
+            };
+            Join("ac", "account_code");
+            Join("p", "p.ac = c.account_code");
+
+            void Join(string filter, string expectedFilterText)
+            {
+                var join = engine.Complete(Request($"SELECT * FROM dbo.parent p JOIN dbo.child c ON {filter}|"), joinCatalog)
+                    .Items.Single(i => i.Kind == CompletionKind.JoinCondition);
+                Require(join.FilterText == expectedFilterText && join.Edit.NewText == "p.ac = c.account_code",
+                    "Join search changed the chosen filter or insertion");
+            }
         });
 
         IReadOnlyList<CompletionItem> Complete(string marked) => engine.Complete(Request(marked), catalog).Items;

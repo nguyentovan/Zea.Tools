@@ -291,14 +291,23 @@ try
     await cache.WarmAsync();
     var stages = new List<SqlCatalogRefreshStage>();
     var filesAtSaving = -1;
+    var beforeBuilding = false;
+    var readyAtSaving = false;
     var progress = new ImmediateProgress<SqlCatalogRefreshStage>(stage =>
     {
         stages.Add(stage);
-        if (stage == SqlCatalogRefreshStage.SavingCache) filesAtSaving = Directory.GetFiles(directory, "*.json").Length;
+        if (stage == SqlCatalogRefreshStage.BuildingIndex)
+            beforeBuilding = cache.GetSnapshot(editor) == null && CompletionCatalogIndex.GetPrepared(result.Snapshot) == null;
+        if (stage == SqlCatalogRefreshStage.SavingCache)
+        {
+            filesAtSaving = Directory.GetFiles(directory, "*.json").Length;
+            readyAtSaving = cache.GetSnapshot(editor) == null && CompletionCatalogIndex.GetPrepared(result.Snapshot) != null;
+        }
     });
     Check(await cache.SaveAsync(editor, result, CancellationToken.None, progress) is SqlCatalogRefreshOutcome.Saved, "A SQL-authenticated catalog saves without comparing the Windows user.");
-    Check(stages.SequenceEqual(new[] { SqlCatalogRefreshStage.SavingCache }) && filesAtSaving == 0,
-        "Saving progress is reported before the cache file is published.");
+    Check(stages.SequenceEqual(new[] { SqlCatalogRefreshStage.BuildingIndex, SqlCatalogRefreshStage.SavingCache }) &&
+        beforeBuilding && readyAtSaving && filesAtSaving == 0,
+        "The index is built between the building and saving stages, before file or snapshot publication.");
     Check(Directory.GetFiles(directory, "*.json") is [var firstFile] &&
         System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(firstFile), "^server_Catalog_[a-f0-9]{12}\\.json$"), "One readable server/database file with a collision suffix is created.");
     Check(cache.GetSnapshot(editor with { EditorIdentity = "tabB", Text = "" })?.Relations.Count == 500, "Another tab with matching server, database, and principal reuses the saved catalog.");
@@ -310,33 +319,50 @@ try
         "A different or unknown login cannot receive the file's catalog.");
     Check(cache.GetSnapshot(editor with { ServerHint = "other" }) is null && cache.GetSnapshot(editor with { DatabaseHint = "Other" }) is null,
         "A different server or database cannot receive the catalog.");
+    var previousSnapshot = cache.GetSnapshot(editor)!;
+    var previousIndex = CompletionCatalogIndex.GetPrepared(previousSnapshot);
     var restarted = new SqlEditorCatalogs(directory);
     await restarted.WarmAsync();
-    Check(restarted.GetSnapshot(editor with { EditorIdentity = "after-restart" })?.Relations.Count == 500, "After restart, a matching SSMS tab reuses the warmed file.");
+    var restored = restarted.GetSnapshot(editor with { EditorIdentity = "after-restart" });
+    Check(restored?.Relations.Count == 500 && CompletionCatalogIndex.GetPrepared(restored) is { } restoredIndex &&
+        !ReferenceEquals(previousIndex, restoredIndex) && restoredIndex.TryGetOrdinal("Table0", out _),
+        "After restart, a matching SSMS tab receives a restored snapshot with its complete index ready.");
     Check(restarted.GetSnapshot(editor with { PrincipalHint = "other_login" }) is null, "Restart does not weaken the principal guard.");
     var file = Directory.GetFiles(directory, "*.json").Single();
     var previous = await File.ReadAllBytesAsync(file);
+    var updated = result with { Snapshot = result.Snapshot with { Relations = [], ForeignKeys = [] } };
     using (var cancelled = new CancellationTokenSource())
     {
-        cancelled.Cancel();
-        Check(await cache.SaveAsync(editor, result with { Snapshot = result.Snapshot with { Relations = [] } }, cancelled.Token)
-            is SqlCatalogRefreshOutcome.Unavailable { Reason: SqlCatalogCaptureFailure.Cancelled }, "A cancelled save fails before replacement.");
+        var cancelStages = new List<SqlCatalogRefreshStage>();
+        var cancelProgress = new ImmediateProgress<SqlCatalogRefreshStage>(stage =>
+        {
+            cancelStages.Add(stage);
+            if (stage == SqlCatalogRefreshStage.BuildingIndex) cancelled.Cancel();
+        });
+        Check(await cache.SaveAsync(editor, updated, cancelled.Token, cancelProgress)
+            is SqlCatalogRefreshOutcome.Unavailable { Reason: SqlCatalogCaptureFailure.Cancelled } &&
+            cancelStages.SequenceEqual([SqlCatalogRefreshStage.BuildingIndex]) && CompletionCatalogIndex.GetPrepared(updated.Snapshot) == null,
+            "Cancelling at the index stage aborts before saving or publishing the replacement index.");
     }
     var afterCancellation = await File.ReadAllBytesAsync(file);
-    Check(previous.SequenceEqual(afterCancellation) && cache.GetSnapshot(editor)?.Relations.Count == 500,
-        "Cancellation preserves the last good file and memory catalog.");
+    Check(previous.SequenceEqual(afterCancellation) && ReferenceEquals(cache.GetSnapshot(editor), previousSnapshot) &&
+        ReferenceEquals(CompletionCatalogIndex.GetPrepared(previousSnapshot), previousIndex),
+        "Cancellation preserves the last good file, memory catalog, and its index.");
     using (var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
     {
-        Check(await cache.SaveAsync(editor, result with { Snapshot = result.Snapshot with { Relations = [] } }, CancellationToken.None)
+        Check(await cache.SaveAsync(editor, updated, CancellationToken.None)
             is SqlCatalogRefreshOutcome.Unavailable { Reason: SqlCatalogCaptureFailure.PersistenceFailed }, "A denied atomic replacement reports persistence failure.");
     }
     var afterFailure = await File.ReadAllBytesAsync(file);
-    Check(previous.SequenceEqual(afterFailure) && cache.GetSnapshot(editor)?.Relations.Count == 500,
-        "Replacement failure preserves the previous bytes and in-memory catalog.");
+    Check(previous.SequenceEqual(afterFailure) && ReferenceEquals(cache.GetSnapshot(editor), previousSnapshot) &&
+        ReferenceEquals(CompletionCatalogIndex.GetPrepared(previousSnapshot), previousIndex),
+        "Replacement failure preserves the previous bytes, in-memory catalog, and its index.");
     Check(Directory.GetFiles(directory, "*.tmp").Length == 0, "Failed saves remove only their temporary file.");
-    Check(await cache.SaveAsync(editor, result with { Snapshot = result.Snapshot with { Relations = [] } }, CancellationToken.None)
-        is SqlCatalogRefreshOutcome.Saved && Directory.GetFiles(directory, "*.json").Length == 1 && cache.GetSnapshot(editor)?.Relations.Count == 0,
-        "A successful refresh overwrites that server/database file and publishes the new complete snapshot.");
+    Check(await cache.SaveAsync(editor, updated, CancellationToken.None) is SqlCatalogRefreshOutcome.Saved &&
+        Directory.GetFiles(directory, "*.json").Length == 1 && ReferenceEquals(cache.GetSnapshot(editor), updated.Snapshot) &&
+        CompletionCatalogIndex.GetPrepared(updated.Snapshot) is { } updatedIndex && !ReferenceEquals(previousIndex, updatedIndex) &&
+        !updatedIndex.TryGetOrdinal("Table0", out _),
+        "A successful refresh publishes the replacement snapshot and a ready index without the previous table.");
     var otherPrincipal = result with { Identity = result.Identity with { OriginalLogin = "other_login", Login = "other_login", DatabaseUser = "other_user" } };
     Check(await cache.SaveAsync(editor with { PrincipalHint = "other_login" }, otherPrincipal, CancellationToken.None) is SqlCatalogRefreshOutcome.Saved &&
         Directory.GetFiles(directory, "*.json").Length == 1 && cache.GetSnapshot(editor) is null &&

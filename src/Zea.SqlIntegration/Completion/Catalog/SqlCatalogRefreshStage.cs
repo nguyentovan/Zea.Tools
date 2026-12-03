@@ -7,5 +7,6 @@ public enum SqlCatalogRefreshStage
     ReadingSchema,
     VerifyingSchema,
     RestoringEditor,
-    SavingCache
+    SavingCache,
+    BuildingIndex
 }

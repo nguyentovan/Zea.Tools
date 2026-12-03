@@ -47,7 +47,12 @@ public static class CompletionGrammarInspector
     /// </summary>
     public static CompletionGrammarInspection Inspect(string text, int caretOffset, string dialect = "tsql",
         CancellationToken cancellationToken = default)
+        => Inspect(text, caretOffset, dialect, cancellationToken, out _);
+
+    internal static CompletionGrammarInspection Inspect(string text, int caretOffset, string dialect,
+        CancellationToken cancellationToken, out bool hasCertainStatementStart)
     {
+        hasCertainStatementStart = false;
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(dialect);
         if (caretOffset < 0 || caretOffset > text.Length)
@@ -64,7 +69,10 @@ public static class CompletionGrammarInspector
         {
             var tokens = ReadPrefix(text[..caretOffset], dialect, cancellationToken);
             if (tokens == null) return CompletionGrammarInspection.Unavailable;
-            return new Inspection(tokens, dialect, cancellationToken).Run();
+            var inspection = new Inspection(tokens, dialect, cancellationToken);
+            var result = inspection.Run();
+            hasCertainStatementStart = inspection.HasCertainStatementStart;
+            return result;
         }
         catch (InspectionLimitException)
         {
@@ -132,6 +140,8 @@ public static class CompletionGrammarInspector
         private readonly HashSet<int> _rules = [];
         private int _work;
         private bool _uncertainResult;
+
+        internal bool HasCertainStatementStart { get; private set; }
 
         internal Inspection(IReadOnlyList<IToken> tokens, string dialect, CancellationToken cancellation)
         {
@@ -204,6 +214,9 @@ public static class CompletionGrammarInspector
                     switch (edge)
                     {
                         case RuleTransition call:
+                            if (token == null && !configuration.Uncertain && frame.Rule == SQLStandardParser.RULE_sqlScript &&
+                                call.ruleIndex == SQLStandardParser.RULE_sqlQuery)
+                                HasCertainStatementStart = true;
                             next = next with
                             {
                                 Frame = PushFrame(configuration.Frame, call),

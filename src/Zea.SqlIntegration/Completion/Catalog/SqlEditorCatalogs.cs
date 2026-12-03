@@ -45,8 +45,13 @@ public sealed class SqlEditorCatalogs
         try
         {
             Validate(catalog);
+            await _warm.WaitAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(SqlCatalogRefreshStage.BuildingIndex);
+            await Task.Run(() => SqlCompletionEngine.PrepareCatalog(catalog.Snapshot, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(SqlCatalogRefreshStage.SavingCache);
-            await _warm.ConfigureAwait(false);
             var content = JsonSerializer.SerializeToUtf8Bytes(catalog, SqlServerSchemaProtocol.JsonOptions);
             var stored = new StoredCatalog(1, key.Server, key.Database, catalog, Convert.ToHexString(SHA256.HashData(content)));
             var bytes = JsonSerializer.SerializeToUtf8Bytes(stored, SqlServerSchemaProtocol.JsonOptions);
@@ -110,6 +115,7 @@ public sealed class SqlEditorCatalogs
                     Validate(stored.Catalog);
                     var content = JsonSerializer.SerializeToUtf8Bytes(stored.Catalog, SqlServerSchemaProtocol.JsonOptions);
                     if (stored.Sha256 != Convert.ToHexString(SHA256.HashData(content))) continue;
+                    SqlCompletionEngine.PrepareCatalog(stored.Catalog.Snapshot);
                     _catalogs[new(stored.Catalog.Identity.Engine, stored.Server, stored.Database)] = stored;
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)

@@ -195,6 +195,7 @@ Exact("qualified star with unknown neighbor", "SELECT c.*| FROM dbo.Customer c J
 Absent("star incomplete derived tuple", "SELECT *| FROM (SELECT c.*, u.* FROM dbo.Customer c JOIN Unknown u ON c.Id=u.Id) d", "Expand *", CompletionKind.ColumnExpansion);
 
 MatchingChecks.Run(engine, Check);
+CatalogIndexChecks.Run(engine, Check);
 PostgresChecks.Run(engine, Check);
 GrammarIntegrationChecks.Run(engine, Check);
 SemanticRegressionChecks.Run(engine, Check);

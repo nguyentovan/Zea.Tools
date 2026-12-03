@@ -13,7 +13,7 @@ public sealed class PreparedCompletion
         "GO BEGIN END COMMIT ROLLBACK DISTINCT ALL TOP PERCENT TIES FOR OPTION PIVOT UNPIVOT AND OR NOT WHEN THEN " +
         "ELSE BY ASC DESC NULL IS IN LIKE ILIKE BETWEEN EXISTS").Split(' '), StringComparer.OrdinalIgnoreCase);
 
-    private readonly IReadOnlyList<PreparedCompletionCandidate> _candidates;
+    private readonly CompletionCandidates? _candidates;
     private readonly string _suffix;
     private readonly string _sigil;
     private readonly bool _grammarKeywords;
@@ -21,16 +21,15 @@ public sealed class PreparedCompletion
     public CompletionRequest Source { get; }
     public CompletionSpan Span { get; }
     public CompletionBatch Initial { get; }
-    public bool CanRefilter { get; }
+    public bool CanRefilter => _candidates != null;
 
     internal PreparedCompletion(CompletionRequest source, CompletionSpan span, CompletionBatch initial,
-        IReadOnlyList<PreparedCompletionCandidate> candidates, bool canRefilter, bool grammarKeywords = false)
+        CompletionCandidates? candidates, bool grammarKeywords = false)
     {
         Source = source;
         Span = span;
         Initial = initial;
         _candidates = candidates;
-        CanRefilter = canRefilter;
         _grammarKeywords = grammarKeywords;
         var word = source.Text.Substring(span.Start, span.Length);
         _suffix = word[(source.CaretOffset - span.Start)..];
@@ -43,22 +42,10 @@ public sealed class PreparedCompletion
         ArgumentNullException.ThrowIfNull(rawWord);
         cancellationToken.ThrowIfCancellationRequested();
         batch = CompletionBatch.Empty;
-        if (!AcceptsWord(rawWord, caretInWord, cancellationToken)) return false;
+        if (_candidates == null || !AcceptsWord(rawWord, caretInWord, cancellationToken)) return false;
         var filter = rawWord[..caretInWord];
         var span = new CompletionSpan(Span.Start, rawWord.Length);
-        var items = new List<CompletionItem>();
-        foreach (var candidate in _candidates)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var match = CompletionMatching.Score(candidate.FilterText, filter, cancellationToken);
-            if (match == 0) continue;
-            var inserted = candidate.KeywordCase ? ApplyKeywordCase(candidate.Inserted, filter) : candidate.Inserted;
-            var edit = new CompletionEdit(span, rawWord, inserted,
-                inserted.Length - (candidate.CaretInsideParentheses ? 1 : 0));
-            items.Add(new CompletionItem(candidate.Label, candidate.Detail, candidate.Kind,
-                candidate.FilterText, match + candidate.Priority, edit));
-        }
-        batch = Rank(items);
+        batch = Rank(_candidates.FindItems(filter, span, rawWord, CompletionCandidateUsage.Refilter, cancellationToken));
         cancellationToken.ThrowIfCancellationRequested();
         return true;
     }
@@ -90,7 +77,7 @@ public sealed class PreparedCompletion
         ArgumentNullException.ThrowIfNull(rawWord);
         if (caretInWord == Source.CaretOffset - Span.Start &&
             rawWord.AsSpan().SequenceEqual(Source.Text.AsSpan(Span.Start, Span.Length))) return Source;
-        if (!AcceptsWord(rawWord, caretInWord, default))
+        if (!CanRefilter || !AcceptsWord(rawWord, caretInWord, default))
             throw new ArgumentException("The word does not continue this prepared completion site.", nameof(rawWord));
         return new CompletionRequest(string.Concat(Source.Text.AsSpan(0, Span.Start), rawWord,
             Source.Text.AsSpan(Span.End)), Span.Start + caretInWord, Source.Dialect);
@@ -98,7 +85,7 @@ public sealed class PreparedCompletion
 
     private bool AcceptsWord(string word, int caret, CancellationToken cancellation)
     {
-        if (!CanRefilter || caret < _sigil.Length || caret > word.Length ||
+        if (caret < _sigil.Length || caret > word.Length ||
             _grammarKeywords && caret > MaximumGrammarCaretOffset - Span.Start ||
             !word.AsSpan(caret).SequenceEqual(_suffix) ||
             !string.Equals(Sigil(word), _sigil, StringComparison.Ordinal)) return false;
@@ -136,5 +123,22 @@ public sealed class PreparedCompletion
     }
 }
 
-internal sealed record PreparedCompletionCandidate(string Label, string Detail, CompletionKind Kind,
-    string FilterText, string Inserted, int Priority, bool KeywordCase, bool CaretInsideParentheses);
+[Flags]
+internal enum CompletionCandidateUsage
+{
+    Initial = 1,
+    Refilter = 2,
+    Both = Initial | Refilter
+}
+
+internal sealed record CompletionCandidate(string Label, string Detail, CompletionKind Kind,
+    string FilterText, string Inserted, int Priority, bool KeywordCase, bool CaretInsideParentheses,
+    CompletionCandidateUsage Usage, IReadOnlyList<string>? AlternateFilters)
+{
+    internal CompletionItem CreateItem(string filter, string filterText, int score, CompletionSpan span, string expected)
+    {
+        var inserted = KeywordCase ? PreparedCompletion.ApplyKeywordCase(Inserted, filter) : Inserted;
+        var edit = new CompletionEdit(span, expected, inserted, inserted.Length - (CaretInsideParentheses ? 1 : 0));
+        return new CompletionItem(Label, Detail, Kind, filterText, score + Priority, edit);
+    }
+}

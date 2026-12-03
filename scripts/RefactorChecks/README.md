@@ -1,76 +1,124 @@
-# Run SQL refactor checks
+# Chạy checks cho refactor SQL
 
-Run these commands from the repository root with PowerShell 7 and .NET 10.
-The default run checks existing local suites for T-SQL and PostgreSQL. It does not change database schemas, use the desktop clipboard, or restore native editor preferences.
+Chạy checks SQL và runtime theo thứ tự, đọc báo cáo và so sánh hai bản build formatter.
 
-```powershell
-./scripts/RefactorChecks/Run.ps1 -Group all
-./scripts/RefactorChecks/Run.ps1 -Group core
-./scripts/RefactorChecks/Run.ps1 -Group integration
-./scripts/RefactorChecks/Run.ps1 -Group runtime
-```
+<a id="chuan-bi"></a>
 
-Every group builds the solution in Release. The runner then executes one ordered registry of checks.
+## Chuẩn bị
 
-| Group | Checks |
-| --- | --- |
-| core | Exact-byte format fixtures, completion, grammar, policy, prediction, local T-SQL CLI and corpus, full T-SQL regression, PostgreSQL corpus and independent oracle. |
-| integration | Host, schema, PostgreSQL cache, native-completion lease checks and the local desktop SQL subprocess script. |
-| runtime | Headless settings/update presentation, startup serialization and isolated Registry tests, updater tests. |
-| all | The ordered union. |
+- Windows, PowerShell 7 và .NET 10 SDK.
+- Repository `Zea.Core` nằm cạnh `Zea.Tools` để build solution.
+- Cây thư mục `tests/` cục bộ gốc để chạy corpus. Checks được theo dõi trong `scripts/` không cần cây thư mục này.
+- Các package Python đã ghim cho PostgreSQL oracle. Dùng phiên bản trong `tests/Zea.SqlFormat/postgres/tools/requirements.txt`.
 
-Missing files, tools or pinned Python packages produce BLOCKED. Available independent checks continue after a blocked prerequisite. The first executed failure stops subsequent execution. Unexecuted steps remain NOT_RUN.
-Exit codes are 0 for PASS, 1 for FAIL and 2 for BLOCKED. A source change during execution invalidates the report.
+Chạy lệnh từ thư mục gốc repository. Dùng thư mục đầu ra mới cho mỗi lần chạy. Dừng sửa source khi checks hoặc capture đang chạy vì thay đổi source làm báo cáo mất hiệu lực.
 
-Run.ps1 and Test-Harness.ps1 default to a new `artifacts/tests/<unique>` directory.
-Each new output directory contains report.json, source fingerprints, command argument arrays, stdout and stderr logs. The report records HEAD and dirty state. SHA alone is not proof of an uncommitted snapshot.
-While checks run, report.json has Status RUNNING, Complete false, and an OutcomeSoFar field. A final PASS, FAIL or BLOCKED has Complete true. Require both Complete true and Status PASS before accepting a run.
-Command stdout and stderr stream to separate files and the console while the child runs. Every copied chunk is flushed. Existing command artifact paths fail before the command starts.
-Format observations retain raw stdout and stderr bytes separately. T-SQL normal formatting uses the platform newline and a trailing newline. The expectation declares that policy. Actual output is never trimmed or normalized by the check.
-The format-fixtures step enables --check-selectors true to verify the current dialect policy. Direct SqlFormatChecks calls default to fixture checks alone so older formatter captures remain comparable. Measure.ps1 keeps that default.
-Headless PowerShell checks initialize input, output and pipeline encoding to UTF-8 before invoking the original script. This prevents the console OEM code page from misdecoding Unicode output from the formatter.
-Each check runs in a dedicated helper process with a Windows kill-on-close job. Its descendants remain owned even after the immediate child exits. The job handle lasts until the helper process exits, after its report is written. See the Windows [job objects documentation](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects).
+<a id="chay-checks-duoc-theo-doi-trong-git"></a>
 
-Check projects and fixtures in scripts are tracked. The entire tests directory is ignored. Local corpus gates require the existing standard test tree. The full converter regression also requires its original ConvertCorpus.log.gz. The runner never generates an archive replacement or updates golden expectations.
-The PostgreSQL oracle needs the versions in tests/Zea.SqlFormat/postgres/tools/requirements.txt. Supply an existing installation with -PythonPath. The runner also detects the workspace-local artifacts/tools/python installation. It never installs dependencies itself.
+## Chạy checks được theo dõi trong Git
 
-An explicit selection is useful for a clean checkout that contains only tracked check projects.
+Dùng bộ chọn này khi checkout không có corpus cục bộ.
 
 ```powershell
 ./scripts/RefactorChecks/Run.ps1 -Group all -Check @('format-fixtures', 'completion', 'grammar', 'policy', 'prediction', 'host', 'schema', 'postgres-schema', 'native', 'presentation', 'startup', 'updater')
 ```
 
-This produces FullGroup false. It does not prove the full local corpus gate passed. The PR workflow uses this selection because raw corpus prerequisites are absent from a clean checkout.
-The workflow preserves evidence under artifacts/tests/refactor-ci and artifacts/tests/refactor-mutation, including hidden files. This explicit setting retains those evidence directories under [upload-artifact v4's hidden-file policy](https://github.com/actions/upload-artifact/blob/main/docs/MIGRATION.md).
-StartupChecks writes and removes only a unique test Registry subkey. It requires permission to write that key. DesktopSql tests subprocesses, not a live SQL editor. Live insertion, undo, focus, native preference restoration and schema refresh remain separate acceptance evidence.
+Mỗi lần chạy đều build solution Release trước khi thực thi checks đã chọn. Dòng console cuối có trạng thái và đường dẫn đầu ra. Mặc định đầu ra nằm trong thư mục mới `artifacts/tests/<unique>`.
 
-Verify that deliberately wrong expectations fail through the same observation harness.
+Mở `report.json` tại đó. Chỉ chấp nhận lần chạy khi `Complete` là `true` và `Status` là `PASS`. Bộ chọn tường minh ghi `FullGroup: false` và không xác nhận toàn bộ corpus đạt.
+
+| Mã thoát | Trạng thái | Thao tác |
+| --- | --- | --- |
+| `0` | `PASS` | Đọc danh sách checks đã chọn và giữ báo cáo. |
+| `1` | `FAIL` | Đọc stdout, stderr và JSON kết quả của check thất bại. |
+| `2` | `BLOCKED` | Cung cấp điều kiện còn thiếu rồi chạy lại trong thư mục mới. |
+
+Thiếu file, executable hoặc package oracle đã ghim sẽ chặn checks liên quan. Checks độc lập có đủ điều kiện vẫn tiếp tục. Lỗi thực thi đầu tiên dừng các bước phía sau. Báo cáo đang chạy có `Status: RUNNING` và `Complete: false`.
+
+<a id="chay-nhom-cuc-bo"></a>
+
+## Chạy nhóm cục bộ
+
+Khi có đủ điều kiện cục bộ, chọn một nhóm.
+
+```powershell
+./scripts/RefactorChecks/Run.ps1 -Group core
+./scripts/RefactorChecks/Run.ps1 -Group integration
+./scripts/RefactorChecks/Run.ps1 -Group runtime
+./scripts/RefactorChecks/Run.ps1 -Group all
+```
+
+| Nhóm | Checks |
+| --- | --- |
+| `core` | Fixture format so sánh từng byte, completion, grammar, policy, prediction, CLI và corpus T-SQL, regression T-SQL đầy đủ, corpus PostgreSQL và oracle độc lập. |
+| `integration` | Host, schema, cache PostgreSQL, lease native completion và tiến trình con SQL desktop. |
+| `runtime` | Trạng thái trình bày settings và cập nhật không UI, tuần tự hóa startup, Registry thử nghiệm riêng và updater. |
+| `all` | Hợp các nhóm theo thứ tự đã định. |
+
+Truyền bản cài oracle hiện có qua `-PythonPath <package-directory>`. Runner cũng nhận diện `artifacts/tools/python`. Runner không cài dependency Python.
+
+Git bỏ qua toàn bộ `tests/`. Full converter regression cần archive gốc `tests/Zea.SqlLogConvert/tsql/ConvertCorpus.log.gz`. Không tạo archive thay thế hoặc sửa expected output để bỏ qua input thiếu.
+
+<a id="doc-bang-chung"></a>
+
+## Đọc bằng chứng
+
+Giữ `report.json`, fingerprint source, mảng đối số lệnh, stdout, stderr và file kết quả từng lệnh cùng nhau. Chỉ HEAD và trạng thái thay đổi cục bộ chưa đủ xác định snapshot source chưa commit.
+
+Checks format so sánh byte đầu ra gốc, không trim hoặc chuẩn hóa. Format T-SQL thông thường yêu cầu kiểu xuống dòng của platform và ký tự xuống dòng cuối. Bước `format-fixtures` cũng kiểm tra chính sách chọn dialect bằng `--check-selectors true`.
+
+Đầu ra tiến trình con được ghi đồng thời ra console và các log riêng. Windows job helper giữ quyền quản lý tiến trình con và hậu duệ tới khi dọn dẹp xong. Xem [source helper tiến trình](../SqlFormatChecks/OwnedProcess.cs) để tra hợp đồng thực thi.
+
+[Workflow PR](../../.github/workflows/refactor-checks.yml) chọn checks được theo dõi trong Git và giữ bằng chứng dưới `artifacts/tests/refactor-ci` và `artifacts/tests/refactor-mutation`. Môi trường build cần dependency Core giống khi build solution cục bộ.
+
+Startup checks tạo rồi xóa một Registry subkey riêng, nên cần quyền ghi subkey đó. Checks SQL desktop kiểm tra tiến trình con. Dùng [checklist editor thật](../../docs/02-kiem-chung.md#kiem-tra-completion-trong-editor) để kiểm tra chèn, undo, focus, khôi phục clipboard và refresh schema.
+
+<a id="kiem-tra-runner"></a>
+
+## Kiểm tra runner
+
+Chạy checks được theo dõi trong Git ở trên để build formatter trước. Sau đó chạy các ca đối chứng.
 
 ```powershell
 ./scripts/RefactorChecks/Test-Harness.ps1
 ```
 
-The controls copy fixtures into an evidence directory. They require a valid run first, then one exact SQL mismatch, an empty set and duplicate IDs to fail. Repository fixtures are unchanged.
-The same command runs controlled subprocess checks for live raw-byte output, stale artifacts, timeout and inherited-pipe failures, PowerShell exit handling, capture fingerprints, and rejected-only measurements. Those subprocesses use the helper's lifetime job and bounded waits. The cleanup assertions observe child exit after helper exit.
-To run those controls without a formatter build, use the following command. Fixture mutation controls remain NOT_RUN in this mode.
+Lần chạy thành công in `PASS format fixture mutation controls.` và thư mục báo cáo. Các ca đối chứng yêu cầu fixture hợp lệ phải đạt trước. Sau đó, expected SQL sai, bộ fixture rỗng và ID trùng đều phải thất bại. Runner sao chép fixture vào thư mục đầu ra và giữ nguyên fixture trong repository.
+
+Cùng lệnh này kiểm tra thu thập đầu ra, artifact cũ, timeout, pipe kế thừa, mã thoát PowerShell, fingerprint capture, phép đo chỉ có fixture bị từ chối và dọn dẹp tiến trình con.
+
+Để chỉ kiểm tra runner tiến trình mà không build formatter, chạy lệnh sau.
 
 ```powershell
 ./scripts/RefactorChecks/Test-Harness.ps1 -RunnerOnly
 ```
 
-Use -FormatterPath to run the fixture mutation controls against an existing formatter executable or DLL.
+Báo cáo có `Status: PASS` và `FixtureControls: NOT_RUN`. Để dùng formatter hiện có cho đối chứng fixture, bỏ `-RunnerOnly` và truyền `-FormatterPath <executable-or-DLL>`.
 
-Capture immutable Release formatter builds before comparing cold-process observations.
+<a id="so-sanh-hai-ban-build-formatter"></a>
 
-```powershell
-./scripts/RefactorChecks/Capture-Formatter.ps1 -OutputDirectory artifacts/verification/refactor/baseline-formatter
-./scripts/RefactorChecks/Capture-Formatter.ps1 -OutputDirectory artifacts/verification/refactor/candidate-formatter
-./scripts/RefactorChecks/Measure.ps1 -BaselineDirectory artifacts/verification/refactor/baseline-formatter -CandidateDirectory artifacts/verification/refactor/candidate-formatter
-```
+## So sánh hai bản build formatter
 
-Capture requires a valid git HEAD and records source hashes, build mode, SDK, HEAD, dirty state and hashes of published files. Its source list includes Directory.Build.local.props when present, even when ignored. It compares the complete source list before and after publishing and excludes bin and obj output directories.
-Measure.ps1 defaults to a new `artifacts/performance/refactor/<unique>` directory.
-Measurement verifies both sides against the same fixture expectations before timing comparisons. Rejected-only fixtures cannot produce a timing verdict. Measurement alternates trial order after baseline-first warmup and retains every sample.
-Unchanged production sources produce INCONCLUSIVE calibration evidence. The script cannot establish engine API cost, allocations, keyboard-to-popup latency, startup, settings, schema, shutdown or idle CPU. It does not claim a speedup. Those workloads require separate measurement and live acceptance evidence.
+1. Capture bản gốc trước khi đổi source production.
 
-Use fresh output directories. Do not run a writer against source files while a check or capture is in progress. See the [architecture](../../docs/architecture.md) and [verification scope](../../docs/verification.md) for module ownership and acceptance limits.
+	```powershell
+	./scripts/RefactorChecks/Capture-Formatter.ps1 -OutputDirectory artifacts/verification/refactor/baseline-formatter
+	```
+
+2. Sửa source, rồi capture bản thay đổi trong thư mục riêng.
+
+	```powershell
+	./scripts/RefactorChecks/Capture-Formatter.ps1 -OutputDirectory artifacts/verification/refactor/candidate-formatter
+	```
+
+3. So sánh hai capture với cùng expected output của fixture.
+
+	```powershell
+	./scripts/RefactorChecks/Measure.ps1 -BaselineDirectory artifacts/verification/refactor/baseline-formatter -CandidateDirectory artifacts/verification/refactor/candidate-formatter
+	```
+
+Capture ghi hash source, chế độ build, SDK, HEAD, thay đổi cục bộ và hash các file đã publish. Danh sách source gồm `Directory.Build.local.props` nếu có và loại trừ `bin`, `obj`. Thay đổi source trong lúc publish làm capture bị từ chối.
+
+Phép đo mặc định dùng thư mục mới `artifacts/performance/refactor/<unique>`. Script xác minh cả hai capture trước khi so sánh các lần chạy tiến trình chưa warmup, luân phiên thứ tự lượt sau warmup và giữ mọi mẫu. Checks fixture trực tiếp và phép đo mặc định không bật kiểm tra chính sách chọn dialect.
+
+Capture có source production không đổi tạo bằng chứng hiệu chuẩn `INCONCLUSIVE`. Bộ fixture chỉ gồm ca bị từ chối không thể đưa ra kết luận thời gian. Công cụ không đo lời gọi API engine, độ trễ popup, startup, settings, schema, shutdown hoặc idle CPU. Xem [phạm vi kiểm chứng](../../docs/02-kiem-chung.md) cho các checks đó.

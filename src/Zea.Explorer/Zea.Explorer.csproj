@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" />
+    <ProjectReference Include="$(ZeaCoreRoot)/src/Avalonia/Zea.Core.Avalonia.csproj" />
   </ItemGroup>
 
 </Project>

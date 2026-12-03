@@ -3,12 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Controls.Templates;
-using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
-using Avalonia.Styling;
 using Avalonia.VisualTree;
 using System.Runtime.InteropServices;
 using Zea.SqlFormat.Completion;
@@ -42,8 +40,7 @@ internal sealed class SqlCompletionWindow
             Height = 1,
             ShowActivated = false,
             ShowInTaskbar = false,
-            WindowDecorations = WindowDecorations.None,
-            RequestedThemeVariant = ThemeVariant.Light
+            WindowDecorations = WindowDecorations.None
         };
         _popup = new Popup
         {
@@ -60,6 +57,7 @@ internal sealed class SqlCompletionWindow
             Width = 520,
             Focusable = false
         };
+        _owner.Classes.Add("zea-ant-overlay");
         _owner.Content = _popup;
         _popup.Opened += (_, _) =>
         {
@@ -73,38 +71,24 @@ internal sealed class SqlCompletionWindow
             Volatile.Write(ref _handle, 0);
             _selection.CancelClick();
         };
-        _context.FontSize = 12;
-        _context.Foreground = Brush.Parse("#526075");
+        _context.Classes.Add("zea-ant-body-small");
+        _context.Classes.Add("zea-ant-secondary");
         _context.Margin = new Thickness(12, 8);
         _items.MaxHeight = 252;
         _items.MinHeight = 28;
-        _items.Background = Brushes.Transparent;
-        _items.BorderThickness = new Thickness(0);
         _items.Focusable = false;
-        var rowFocus = new Style(x => x.OfType<ListBoxItem>());
-        rowFocus.Setters.Add(new Setter(InputElement.FocusableProperty, false));
-        _items.Styles.Add(rowFocus);
-        var hover = new Style(x => x.OfType<ListBoxItem>().Class(":pointerover").Not(s => s.Class(":selected")));
-        hover.Setters.Add(new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent));
-        _items.Styles.Add(hover);
-        var hoverPresenter = new Style(x => x.OfType<ListBoxItem>().Class(":pointerover").Not(s => s.Class(":selected")).Template()
-            .OfType<ContentPresenter>().Name("PART_ContentPresenter"));
-        hoverPresenter.Setters.Add(new Setter(ContentPresenter.BackgroundProperty, Brushes.Transparent));
-        _items.Styles.Add(hoverPresenter);
-        var selection = new Style(x => x.OfType<ListBoxItem>().Class(":selected"));
-        selection.Setters.Add(new Setter(TemplatedControl.BackgroundProperty, Brush.Parse("#DCEBFA")));
-        _items.Styles.Add(selection);
-        var selectedPresenter = new Style(x => x.OfType<ListBoxItem>().Class(":selected").Template()
-            .OfType<ContentPresenter>().Name("PART_ContentPresenter"));
-        selectedPresenter.Setters.Add(new Setter(ContentPresenter.BackgroundProperty, Brush.Parse("#DCEBFA")));
-        _items.Styles.Add(selectedPresenter);
+        _items.Classes.Add("zea-ant-list-box");
+        _items.Classes.Add("zea-ant-nonactivating");
         _items.ItemTemplate = new FuncDataTemplate<CompletionItem>((item, _) =>
         {
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(5, 2) };
-            var label = new TextBlock { Text = item?.Label, Foreground = Brush.Parse("#17202C"), FontFamily = new FontFamily("Cascadia Mono,Consolas"), FontSize = 13,
+            var label = new TextBlock { Text = item?.Label,
                 TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-            var kind = new TextBlock { Text = item?.Kind.ToString(), Foreground = Brush.Parse("#607086"),
-                FontSize = 11, Margin = new Thickness(14, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+            label.Classes.Add("zea-ant-body-medium");
+            var kind = new TextBlock { Text = item?.Kind.ToString(),
+                Margin = new Thickness(14, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+            kind.Classes.Add("zea-ant-body-small");
+            kind.Classes.Add("zea-ant-secondary");
             Grid.SetColumn(kind, 1);
             grid.Children.Add(label);
             grid.Children.Add(kind);
@@ -137,24 +121,23 @@ internal sealed class SqlCompletionWindow
         _items.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) => _selection.CancelClick(),
             Avalonia.Interactivity.RoutingStrategies.Bubble, true);
         _items.PointerCaptureLost += (_, _) => _selection.CancelClick();
-        _detail.FontSize = 12;
-        _detail.Foreground = Brush.Parse("#35445B");
+        _detail.Classes.Add("zea-ant-body-small");
+        _detail.Classes.Add("zea-ant-secondary");
         _detail.TextWrapping = TextWrapping.Wrap;
         _detail.MaxHeight = 62;
         _detail.Margin = new Thickness(12, 7);
-        var keys = new TextBlock { Text = "↑↓ chọn     Tab / Enter / nhấp chuột chèn     Esc đóng", FontSize = 11,
-            Foreground = Brush.Parse("#63728A"), Margin = new Thickness(12, 5, 12, 8) };
+        var keys = new TextBlock { Text = "↑↓ chọn     Tab / Enter / nhấp chuột chèn     Esc đóng",
+            Margin = new Thickness(12, 5, 12, 8) };
+        keys.Classes.Add("zea-ant-body-small");
+        keys.Classes.Add("zea-ant-secondary");
         var content = new StackPanel();
         content.Children.Add(_context);
         content.Children.Add(_items);
         content.Children.Add(_detail);
         content.Children.Add(keys);
-        _popup.Child = new ThemeVariantScope
-        {
-            RequestedThemeVariant = ThemeVariant.Light,
-            Child = new Border { Background = Brush.Parse("#FFFFFF"), BorderBrush = Brush.Parse("#C2CBD7"),
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Child = content }
-        };
+        var surface = new Border { Child = content };
+        surface.Classes.Add("zea-ant-popup");
+        _popup.Child = surface;
     }
 
     internal void ShowResults(PreparedCompletion site, IReadOnlyList<CompletionItem> items, string context, int x, int y, int caretHeight)

@@ -4,6 +4,10 @@
     <File Path="Directory.Packages.props" />
     <File Path="NuGet.Config" />
   </Folder>
+  <Folder Name="/Zea.Core/">
+    <Project Path="../Zea.Core/src/Avalonia/Zea.Core.Avalonia.csproj" />
+    <Project Path="../Zea.Core/src/Avalonia.Desktop/Zea.Core.Avalonia.Desktop.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Zea.Sql.Core/Zea.Sql.Core.csproj" />
     <Project Path="src/Zea.SqlFormat/Zea.SqlFormat.csproj" />

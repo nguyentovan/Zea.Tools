@@ -1,53 +1,43 @@
-<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns:local="using:Zea.Tweakr" xmlns:notifications="using:Avalonia.Controls.Notifications" xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:Zea.Tweakr"
-        xmlns:notifications="using:Avalonia.Controls.Notifications"
-        x:Class="Zea.Tweakr.MainWindow"
-        x:DataType="local:MainWindowViewModel"
-        x:CompileBindings="True"
+        x:Class="Zea.Tweakr.SettingsDesignedWindow"
+        x:CompileBindings="False"
         Title="{Binding Title}"
-        Icon="/Assets/Zea.Tweakr.ico"
         Width="760"
-        Height="480"
-        MinWidth="640"
-        MinHeight="420"
-        WindowStartupLocation="CenterScreen"
-        WindowDecorationsTheme="{StaticResource SettingsWindowDecorations}"
-        ExtendClientAreaToDecorationsHint="True"
-        WindowDecorations="Full">
-  <Panel Margin="{Binding $parent[Window].WindowDecorationMargin}">
+        Height="480" Icon="/Assets/Zea.Tweakr.ico" ExtendClientAreaToDecorationsHint="True" MinHeight="420" MinWidth="640" WindowStartupLocation="CenterScreen">
+  <Panel Margin="{Binding $parent[Window].WindowDecorationMargin}"    >
     <Grid Margin="28" RowDefinitions="Auto,*" RowSpacing="24">
       <StackPanel Orientation="Horizontal" Spacing="16">
-        <ToggleButton x:Name="SidebarToggle" Classes="menu-toggle" IsChecked="True"
+        <ToggleButton x:Name="SidebarToggle" Width="40" Height="40" IsChecked="True"
                       AutomationProperties.Name="Ẩn hoặc hiện thanh điều hướng"
                       ToolTip.Tip="Ẩn hoặc hiện thanh điều hướng">
-          <Path Width="24" Height="16" Stretch="Uniform" VerticalAlignment="Center" Fill="{DynamicResource Md3OnSurfaceBrush}"
+          <Path Width="24" Height="16" Stretch="Uniform" VerticalAlignment="Center" Fill="{DynamicResource AntColorTextBrush}"
                 Data="M3 6H21V8H3Z M3 11H21V13H3Z M3 16H21V18H3Z" />
         </ToggleButton>
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Image Source="/Assets/Zea.Tweakr.ico" Width="28" Height="28" VerticalAlignment="Center" />
-          <TextBlock Text="Zea" Classes="headline-small" FontWeight="Medium" VerticalAlignment="Center" />
+          <TextBlock Text="Zea" Classes="zea-ant-headline-small" VerticalAlignment="Center" />
         </StackPanel>
       </StackPanel>
-      <TabControl x:Name="SettingsNavigation" Grid.Row="1" Classes="settings-navigation"
+      <TabControl x:Name="SettingsNavigation" Grid.Row="1" Classes="zea-ant-tabs settings-navigation"
                   Classes.sidebar-collapsed="{Binding !#SidebarToggle.IsChecked}"
                   TabStripPlacement="Left" SelectedIndex="0" Padding="0"
                   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
         <TabItem Header="Chức năng">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="16">
-              <Border Classes="settings-section">
+              <Border Classes="zea-ant-card-outlined">
                 <StackPanel Spacing="4">
-                  <CheckBox x:Name="ExplorerTabOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding ExplorerTab, Mode=TwoWay}">
+                  <CheckBox x:Name="ExplorerTabOption" Classes="zea-ant-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding ExplorerTab, Mode=TwoWay}">
                     <TextBlock Text="Tab File Explorer · Win+E" TextWrapping="Wrap" />
                   </CheckBox>
-                  <CheckBox x:Name="SqlFormatOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding SqlFormat, Mode=TwoWay}">
+                  <CheckBox x:Name="SqlFormatOption" Classes="zea-ant-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding SqlFormat, Mode=TwoWay}">
                     <TextBlock Text="Định dạng SQL · Ctrl+K, Ctrl+Y" TextWrapping="Wrap" />
                   </CheckBox>
-                  <CheckBox x:Name="SqlLogConvertOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding SqlLogConvert, Mode=TwoWay}">
+                  <CheckBox x:Name="SqlLogConvertOption" Classes="zea-ant-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding SqlLogConvert, Mode=TwoWay}">
                     <TextBlock Text="Chuyển log thành SQL · Ctrl+K, Ctrl+G" TextWrapping="Wrap" />
                   </CheckBox>
-                  <CheckBox x:Name="SqlCompletionOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding SqlCompletion, Mode=TwoWay}">
+                  <CheckBox x:Name="SqlCompletionOption" Classes="zea-ant-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding SqlCompletion, Mode=TwoWay}">
                     <TextBlock Text="Sql Completion" TextWrapping="Wrap" />
                   </CheckBox>
                 </StackPanel>
@@ -58,33 +48,33 @@
         <TabItem Header="Hệ thống">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="16">
-              <Border Classes="settings-section">
+              <Border Classes="zea-ant-card-outlined">
                 <StackPanel Spacing="4">
-                  <CheckBox x:Name="StartWithWindowsOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding StartWithWindows, Mode=TwoWay}">
+                  <CheckBox x:Name="StartWithWindowsOption" Classes="zea-ant-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding StartWithWindows, Mode=TwoWay}">
                     <TextBlock Text="Khởi động cùng Windows" TextWrapping="Wrap" />
                   </CheckBox>
-                  <CheckBox x:Name="CloseToTrayOption" Classes="material-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding CloseToTray, Mode=TwoWay}">
+                  <CheckBox x:Name="CloseToTrayOption" Classes="zea-ant-checkbox" HorizontalAlignment="Stretch" IsChecked="{Binding CloseToTray, Mode=TwoWay}">
                     <TextBlock Text="Thu nhỏ xuống khay hệ thống khi đóng" TextWrapping="Wrap" />
                   </CheckBox>
                 </StackPanel>
               </Border>
-              <Border Classes="settings-section">
+              <Border Classes="zea-ant-card-outlined">
                 <StackPanel Spacing="12">
                   <WrapPanel Orientation="Horizontal">
-                    <Button x:Name="CheckUpdateButton" Classes="outlined" Margin="0,0,12,8" Content="{Binding CheckUpdateText}"
+                    <Button x:Name="CheckUpdateButton" Classes="zea-ant-outlined" Margin="0,0,12,8" Content="{Binding CheckUpdateText}"
                             Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding CanCheckForUpdates}" />
-                    <Button x:Name="RestartUpdateButton" Classes="tonal" Margin="0,0,0,8" IsVisible="{Binding IsRestartVisible}"
+                    <Button x:Name="RestartUpdateButton" Classes="zea-ant-tonal" Margin="0,0,0,8" IsVisible="{Binding IsRestartVisible}"
                             Command="{Binding RestartForUpdateCommand}" IsEnabled="{Binding CanRestartForUpdate}">Cập nhật và khởi động lại</Button>
                   </WrapPanel>
                   <StackPanel x:Name="UpdateProgressPanel" Spacing="8" IsVisible="{Binding IsUpdateProgressVisible}">
                     <TextBlock x:Name="UpdateProgressText" Text="{Binding UpdateProgressText}" TextWrapping="Wrap" />
-                    <ProgressBar x:Name="UpdateProgressBar" Minimum="0" Maximum="100" Value="{Binding UpdateProgress}"
+                    <ProgressBar x:Name="UpdateProgressBar" Classes="zea-ant-progress-linear" Minimum="0" Maximum="100" Value="{Binding UpdateProgress}"
                                  IsIndeterminate="{Binding IsUpdateProgressIndeterminate}" />
                   </StackPanel>
                 </StackPanel>
               </Border>
-              <Border Classes="settings-section">
-                <Button x:Name="OpenLogFolderButton" Classes="outlined" HorizontalAlignment="Left"
+              <Border Classes="zea-ant-card-outlined">
+                <Button x:Name="OpenLogFolderButton" Classes="zea-ant-outlined" HorizontalAlignment="Left"
                         Command="{Binding OpenLogFolderCommand}">Mở thư mục log</Button>
               </Border>
             </StackPanel>

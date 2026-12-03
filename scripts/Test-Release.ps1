@@ -15,7 +15,7 @@ function Require-File([string] $Directory, [string] $Name) {
     }
 }
 
-function Reject-MaterialTheme([string] $Name, [string] $Content = '') {
+function Reject-LegacyTheme([string] $Name, [string] $Content = '') {
     if ($Name -match 'Material(?:3)?\.Avalonia' -or $Content -match 'Material(?:3)?\.Avalonia') {
         throw "Release contains the removed Material theme: $Name"
     }
@@ -76,7 +76,9 @@ foreach ($name in @(
     'Zea.SqlLogConvert.exe', 'Zea.SqlLogConvert.dll', 'Zea.SqlLogConvert.runtimeconfig.json', 'Zea.SqlLogConvert.deps.json',
     'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'Velopack.dll', 'Avalonia.Themes.Fluent.dll', 'LICENSE', 'THIRD-PARTY-NOTICES.md',
     'licenses/Antlr.txt', 'licenses/DBeaver.txt', 'licenses/RightWay.txt', 'licenses/ScriptDom.txt', 'licenses/SQLFluff.txt', 'licenses/Velopack.txt',
-    'licenses/Avalonia.txt', 'licenses/MaterialTokens.txt', 'licenses/MaterialTokens.NOTICE.txt',
+    'Zea.Core.Avalonia.dll', 'Zea.Core.Avalonia.Desktop.dll',
+    'licenses/Zea.Core.Avalonia.txt', 'licenses/Zea.Core.Avalonia.NOTICE.md',
+    'licenses/Avalonia-MIT.txt', 'licenses/Ant-Design-MIT.txt', 'licenses/Google-Material-Apache-2.0.txt',
     'licenses/Roboto.txt', 'licenses/Roboto.NOTICE.txt'
 )) {
     Require-File $PublishDirectory $name
@@ -90,7 +92,7 @@ foreach ($name in $readyToRunAssemblies) {
 
 foreach ($file in Get-ChildItem -LiteralPath $PublishDirectory -Recurse -File) {
     $content = if ($file.Name -like '*.deps.json') { Get-Content -LiteralPath $file.FullName -Raw } else { '' }
-    Reject-MaterialTheme $file.Name $content
+    Reject-LegacyTheme $file.Name $content
 }
 $appDependencies = Get-Content -LiteralPath (Join-Path $PublishDirectory 'Zea.Tweakr.deps.json') -Raw
 if ($appDependencies -notmatch '"Avalonia\.Themes\.Fluent/') { throw 'Published app does not depend on official Fluent.' }
@@ -155,8 +157,9 @@ if ($ReleasesDirectory) {
             'current/THIRD-PARTY-NOTICES.md', 'current/LICENSE',
             'current/licenses/Antlr.txt', 'current/licenses/DBeaver.txt', 'current/licenses/RightWay.txt',
             'current/licenses/ScriptDom.txt', 'current/licenses/SQLFluff.txt', 'current/licenses/Velopack.txt',
-            'current/Avalonia.Themes.Fluent.dll', 'current/licenses/Avalonia.txt',
-            'current/licenses/MaterialTokens.txt', 'current/licenses/MaterialTokens.NOTICE.txt',
+            'current/Avalonia.Themes.Fluent.dll', 'current/Zea.Core.Avalonia.dll', 'current/Zea.Core.Avalonia.Desktop.dll',
+            'current/licenses/Zea.Core.Avalonia.txt', 'current/licenses/Zea.Core.Avalonia.NOTICE.md',
+            'current/licenses/Avalonia-MIT.txt', 'current/licenses/Ant-Design-MIT.txt', 'current/licenses/Google-Material-Apache-2.0.txt',
             'current/licenses/Roboto.txt', 'current/licenses/Roboto.NOTICE.txt'
         )) {
             if ($entries -notcontains $required) { throw "Portable ZIP is missing $required." }
@@ -176,11 +179,11 @@ if ($ReleasesDirectory) {
             }
         }
         foreach ($entry in $zip.Entries) {
-            Reject-MaterialTheme $entry.FullName
+            Reject-LegacyTheme $entry.FullName
             if ($entry.FullName -like '*.deps.json') {
                 $reader = [IO.StreamReader]::new($entry.Open())
                 try { $content = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                Reject-MaterialTheme $entry.FullName $content
+                Reject-LegacyTheme $entry.FullName $content
                 if ($entry.FullName -eq 'current/Zea.Tweakr.deps.json' -and $content -notmatch '"Avalonia\.Themes\.Fluent/') {
                     throw 'Portable app does not depend on official Fluent.'
                 }

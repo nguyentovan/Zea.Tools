@@ -1,59 +1,122 @@
-# DBeaver semantic completion port
+# Thiết kế completion chuyển từ DBeaver
 
-`SqlCompletionEngine.Complete` produces completion items and exact UTF-16 edits from an editor snapshot and a catalog snapshot. The engine performs no database queries, editor writes, or Java calls. Each request owns its syntax reader and immutable query tree.
+`SqlCompletionEngine.Complete` tạo các mục gợi ý và edit UTF-16 chính xác từ snapshot editor và snapshot catalog. Engine không truy vấn database, ghi vào editor hoặc gọi Java. Mỗi request giữ syntax reader và cây truy vấn bất biến riêng.
 
-[dbeaver-source-manifest.tsv](dbeaver-source-manifest.tsv) records upstream-relative paths and SHA-256 hashes for the DBeaver source used in this adaptation. The source snapshot is identified by those file hashes; no upstream Git revision is recorded. Apache-2.0 attribution and the existing [DBeaver license](../Parsing/LICENSE.DBeaver.txt) apply to the adapted logic.
+[dbeaver-source-manifest.tsv](dbeaver-source-manifest.tsv) ghi đường dẫn tương đối trong upstream và hash SHA-256 của source DBeaver dùng trong bản chuyển đổi này. Các hash file xác định snapshot source; manifest không ghi Git revision upstream. Phần logic được chuyển đổi giữ ghi nhận Apache-2.0 và [giấy phép DBeaver](../Parsing/LICENSE.DBeaver.txt) hiện có.
 
-## Adapted algorithms
+<a id="thuat-toan-duoc-chuyen-doi"></a>
 
-The table maps the Java methods to the C# implementation. This is a partial behavioral port with a different recovery reader.
+## Thuật toán được chuyển đổi
 
-| DBeaver source and methods | C# implementation | Adaptation |
+Bảng sau ánh xạ method Java sang triển khai C#. Đây là bản chuyển một phần hành vi, dùng bộ đọc phục hồi khác.
+
+| Source và method DBeaver | Triển khai C# | Cách chuyển đổi |
 | --- | --- | --- |
-| `SQLQueryWordEntry.matches`, `TextUtils.fuzzyScore` | `CompletionMatching.Score`, `FuzzyScore`, `ProposalBuilder.MatchesFilter` | Exact and prefix matches precede a complete subsequence match. Fuzzy scores retain first-character, divider, and doubling contiguous-match bonuses. Invariant casing and score saturation make ordering deterministic and prevent overflow for long names. |
-| `SQLQueryCompletionContext.obtainIdentifierParts`, `accomplishColumnReference`, `preparePrefixedColumnCompletions` | `InspectName`, `AddColumns`, `CompletionSyntaxReader.Matches` | The caret splits the filter from the full replacement token. Qualifiers resolve against visible sources. |
-| `SQLQueryCompletionContext.prepareNonPrefixedColumnCompletions`, `prepareTupleColumns`, `isColumnNameConflicting` | `AddColumns`, `AddSourceNames`, `VisibleSourceLevels` | Candidates come from known row tuples. An aliased source or ambiguous column inserts a qualifier. Inner source names and columns shadow outer names. |
-| `SQLQueryCompletionContext.prepareTableCompletions`, `accomplishTableReference` | `AddTables`, `SchemaMatches`, `ObjectText` | Schema and database prefixes constrain candidates. CTEs and script-local tables supplement catalog relations. |
-| `SQLQueryCompletionContext.prepareJoinConditionCompletions` | `AddJoins`, `TryJoinColumns` | Preserved column origins connect FK endpoints to visible sources. Composite keys produce one condition joined with `AND`. |
-| `SQLQueryCompletionContext.accomplishFromKnownOrigin`, tuple expansion branch | `AddExpansion`, `IsWildcardPosition` | A select-list wildcard expands complete visible tuples. An unknown or incomplete tuple suppresses the proposal. A qualified wildcard replaces its entire qualified span. |
-| `SQLQueryCompletionTextProvider.visitColumnName`, `prepareObjectName`, `prepareQualifiedName` | `SourcePrefix`, `Quote`, `ObjectText` | Source aliases retain their spelling. Identifier components use dialect quotes and doubled closing characters. Nondefault schema relations insert a qualified name. |
-| `SQLQueryCompletionTextProvider.visitBuiltinFunction`, `visitProcedure`, `visitLocalVariable`, `visitJoinCondition` | `AddBuiltins`, `AddRoutines`, `AddVariables`, `AddJoins` | Functions insert parentheses unless already present. PostgreSQL special current-value forms insert without parentheses. SQL Server `EXEC` procedures insert their name without generic JDBC parameter syntax. |
-| `PostgreDialect` function groups and identifier case, `SQLConstants.SQL2003_FUNCTIONS`, `PostgreConstants.DATA_TYPE_ALIASES` | PostgreSQL fallback lists, `CompletionLexing.Read`, `Quote` | Native PostgreSQL functions, types, keywords, and quotes replace SQL Server defaults for this dialect. Unquoted query identifiers fold to lower case. Quoted names preserve their case. |
-| `SQLQueryCompletionSet` | `CompletionEdit` creation in `Add` | Each item owns a replacement position and length. `ExpectedText` adds a host validation boundary. Midword edits replace the whole name component, including an existing closing quote. |
-| `SQLQueryRowsProjectionModel.resolveRowDataImpl` | `CompletionSyntaxReader.Project`, `AddColumns` | Projection outputs carry names, types where known, and base-column origins. SQL Server projection aliases are visible in `ORDER BY`. |
-| `SQLQueryRowsCorrelatedSourceModel.prepareColumnsCorrelation`, `replaceWithAlias` | `Rename`, the closed `RowSource` variants | Explicit CTE and derived column lists rename the published tuple. Derived sources expose their output tuple rather than base-table columns. |
-| `SQLQueryRowsCteModel.resolveRowSourcesImpl` | `CompletionSyntaxReader.Build`, `ReplaceCte` | CTE bindings belong to a statement scope. PostgreSQL self-reference requires `WITH RECURSIVE` and is hidden from the first set-operation branch. Explicit output lists supply recursive tuple names. |
-| `SQLQueryRowsDataContext.combine`, `resolveColumn` | `QueryScope`, `ResultColumn`, `ColumnOrigin` | Query trees determine correlation and isolation. Only the caret's ancestor path supplies sources. |
-| `LSMInspections.collectFollowingTerms`, `performPresenceTests`, `performSubtreeTests`, `collectTokenPredictions`, `runAtn` | `CompletionGrammarInspector`, `AddKeywords` | A bounded ATN walk records expected words and identifier categories from the token prefix. Reliable expected words constrain keyword proposals through a dialect policy. The recovery reader still owns row-source scopes. |
+| `SQLQueryWordEntry.matches`, `TextUtils.fuzzyScore` | `CompletionMatching.Score`, `FuzzyScore`, `ProposalBuilder.MatchesFilter` | Khớp chính xác và khớp tiền tố xếp trước khớp dãy con đầy đủ. Điểm fuzzy giữ điểm thưởng cho ký tự đầu, dấu phân cách và chuỗi ký tự khớp liên tiếp được nhân đôi. Quy tắc hoa/thường bất biến theo locale và điểm bão hòa giữ thứ tự xác định, tránh tràn số với tên dài. |
+| `SQLQueryCompletionContext.obtainIdentifierParts`, `accomplishColumnReference`, `preparePrefixedColumnCompletions` | `InspectName`, `AddColumns`, `CompletionSyntaxReader.Matches` | Con trỏ tách phần lọc khỏi toàn bộ token sẽ thay thế. Qualifier được phân giải qua các nguồn đang nhìn thấy. |
+| `SQLQueryCompletionContext.prepareNonPrefixedColumnCompletions`, `prepareTupleColumns`, `isColumnNameConflicting` | `AddColumns`, `AddSourceNames`, `VisibleSourceLevels` | Candidate lấy từ các bộ cột đã biết. Nguồn có alias hoặc cột mơ hồ được chèn kèm qualifier. Tên nguồn và cột ở scope trong che tên ở scope ngoài. |
+| `SQLQueryCompletionContext.prepareTableCompletions`, `accomplishTableReference` | `AddTables`, `SchemaMatches`, `ObjectText` | Tiền tố schema và database giới hạn candidate. CTE và bảng cục bộ trong script bổ sung relation từ catalog. |
+| `SQLQueryCompletionContext.prepareJoinConditionCompletions` | `AddJoins`, `TryJoinColumns` | Nguồn gốc cột được giữ lại để nối các đầu FK với nguồn đang nhìn thấy. Khóa ghép tạo một điều kiện nối bằng `AND`. |
+| `SQLQueryCompletionContext.accomplishFromKnownOrigin`, nhánh mở rộng bộ cột | `AddExpansion`, `IsWildcardPosition` | Wildcard trong danh sách SELECT mở rộng các bộ cột đầy đủ đang nhìn thấy. Bộ cột chưa biết hoặc chưa đầy đủ không tạo gợi ý này. Wildcard có qualifier thay toàn bộ vùng gồm qualifier. |
+| `SQLQueryCompletionTextProvider.visitColumnName`, `prepareObjectName`, `prepareQualifiedName` | `SourcePrefix`, `Quote`, `ObjectText` | Alias nguồn giữ cách viết gốc. Thành phần identifier dùng dấu trích dẫn của dialect và lặp đôi ký tự đóng. Relation ngoài schema mặc định được chèn bằng tên có schema. |
+| `SQLQueryCompletionTextProvider.visitBuiltinFunction`, `visitProcedure`, `visitLocalVariable`, `visitJoinCondition` | `AddBuiltins`, `AddRoutines`, `AddVariables`, `AddJoins` | Hàm được chèn kèm ngoặc nếu chưa có. Các dạng giá trị hiện tại đặc biệt của PostgreSQL được chèn không có ngoặc. Procedure SQL Server trong `EXEC` chèn tên mà không dùng cú pháp tham số JDBC tổng quát. |
+| Nhóm hàm và quy tắc hoa/thường identifier của `PostgreDialect`, `SQLConstants.SQL2003_FUNCTIONS`, `PostgreConstants.DATA_TYPE_ALIASES` | Danh sách dự phòng PostgreSQL, `CompletionLexing.Read`, `Quote` | Hàm, kiểu, keyword và dấu trích dẫn PostgreSQL thay mặc định SQL Server cho dialect này. Identifier không có trích dẫn trong truy vấn được chuyển về chữ thường. Tên có trích dẫn giữ nguyên hoa/thường. |
+| `SQLQueryCompletionSet` | Tạo `CompletionEdit` trong `Add` | Mỗi mục giữ vị trí và độ dài thay thế riêng. `ExpectedText` thêm điều kiện xác minh tại host. Edit giữa từ thay toàn bộ thành phần tên, gồm cả dấu trích dẫn đóng đã có. |
+| `SQLQueryRowsProjectionModel.resolveRowDataImpl` | `CompletionSyntaxReader.Project`, `AddColumns` | Đầu ra projection giữ tên, kiểu nếu biết và nguồn gốc cột từ bảng gốc. Alias projection SQL Server nhìn thấy trong `ORDER BY`. |
+| `SQLQueryRowsCorrelatedSourceModel.prepareColumnsCorrelation`, `replaceWithAlias` | `Rename`, các biến thể đóng của `RowSource` | Danh sách cột CTE và bảng dẫn xuất tường minh đổi tên bộ cột đầu ra. Nguồn dẫn xuất chỉ công bố bộ cột đầu ra của nó thay vì cột bảng gốc. |
+| `SQLQueryRowsCteModel.resolveRowSourcesImpl` | `CompletionSyntaxReader.Build`, `ReplaceCte` | Binding CTE thuộc scope câu lệnh. Tự tham chiếu PostgreSQL cần `WITH RECURSIVE` và bị ẩn khỏi nhánh đầu của phép toán tập hợp. Danh sách đầu ra tường minh cung cấp tên bộ cột đệ quy. |
+| `SQLQueryRowsDataContext.combine`, `resolveColumn` | `QueryScope`, `ResultColumn`, `ColumnOrigin` | Cây truy vấn xác định tham chiếu truy vấn ngoài và cách ly scope. Chỉ đường tổ tiên của vị trí con trỏ cung cấp nguồn. |
+| `LSMInspections.collectFollowingTerms`, `performPresenceTests`, `performSubtreeTests`, `collectTokenPredictions`, `runAtn` | `CompletionGrammarInspector`, `AddKeywords` | Duyệt ATN có giới hạn để ghi các từ mong đợi và nhóm identifier từ tiền tố token. Các từ mong đợi đáng tin cậy giới hạn gợi ý keyword qua chính sách dialect. Bộ đọc phục hồi vẫn quản lý scope nguồn dữ liệu. |
 
-`CompletionLexing` reuses the existing generated `SQLStandardLexer` with dialect predicates and a cancellation-aware UTF-16 input. A lexical envelope preserves complete and unfinished strings, comments, and identifier quotes. PostgreSQL dollar tags match exactly and remain separate from dollar signs inside identifiers. PostgreSQL escape strings preserve escaped single quotes. Protected spans are masked with equal-length whitespace before lexing, which keeps original offsets and prevents literal contents from becoming SQL bindings. An unfinished identifier at the caret can recover at a later clause boundary so a suffix `FROM` remains available.
+`CompletionLexing` dùng lại `SQLStandardLexer` đã sinh, với predicate theo dialect và input UTF-16 hỗ trợ hủy. Lớp nhận diện từ vựng bao quanh lexer giữ chuỗi, comment và dấu trích dẫn identifier, kể cả khi chưa hoàn chỉnh. Dollar tag PostgreSQL phải khớp chính xác và được phân biệt với dấu dollar trong identifier. Escape string PostgreSQL giữ các dấu nháy đơn đã escape. Các vùng được bảo vệ bị che bằng khoảng trắng cùng độ dài trước khi lex, giữ offset gốc và ngăn nội dung literal trở thành binding SQL. Identifier chưa hoàn chỉnh tại con trỏ có thể phục hồi ở ranh giới mệnh đề phía sau để vẫn đọc được hậu tố `FROM`.
 
-`CompletionSyntaxReader` recovers queries directly from lexer tokens and matched parentheses. It does not call the formatter's strict `DbeaverSqlParser.Parse`. Its query records are immutable, and its row-source variants are closed. Scalar subqueries can correlate with ancestors. CTE bodies and ordinary derived tables are isolated. `APPLY` sees only preceding outer sources. `UNION` branches and semicolonless statements have separate source scopes. Recovery stops after 64 nested query scopes.
+`CompletionSyntaxReader` phục hồi truy vấn trực tiếp từ token lexer và các cặp ngoặc. Reader không gọi parser nghiêm ngặt `DbeaverSqlParser.Parse` của formatter. Các record truy vấn là bất biến và biến thể nguồn dữ liệu là tập đóng. Truy vấn con vô hướng có thể tham chiếu tổ tiên. Thân CTE và bảng dẫn xuất thông thường được cách ly. `APPLY` chỉ thấy các nguồn ngoài đứng trước. Các nhánh `UNION` và câu lệnh không có dấu chấm phẩy giữ scope nguồn riêng. Phục hồi dừng sau 64 scope truy vấn lồng nhau.
 
-Catalog type names are parsed into unquoted identifier components at the metadata boundary. The parser preserves dots inside quoted names and unescapes doubled quote characters before matching and insertion. Query and source tuples carry a completeness flag so expansion cannot silently discard an unknown source.
+Tên kiểu trong catalog được phân tích thành các thành phần identifier đã bỏ trích dẫn tại ranh giới metadata. Parser giữ dấu chấm bên trong tên có trích dẫn và gỡ escape ký tự trích dẫn lặp đôi trước khi so khớp và chèn. Bộ cột truy vấn và nguồn có cờ mức đầy đủ để phép mở rộng không âm thầm bỏ nguồn chưa biết.
 
-`CompletionGrammarInspector` walks parser ATN transitions with a return stack and evaluates predicates when the available prefix can establish their result. Missing lookahead, unsupported paths, protected unfinished text, and work limits produce an unreliable result. `AddKeywords` then retains the dialect's recovery list. A reliable result supplies individual words. The builder preserves a compound proposal when its first word is expected and allowed by the dialect policy. An unfinished `ORDER` or `GROUP` clause offers `BY` before column proposals resume.
+<a id="hop-dong-edit-completion"></a>
 
-## Verified behavior
+## Hợp đồng edit completion
 
-[CompletionChecks](../../../scripts/CompletionChecks/README.md) runs deterministic C# scenarios. The cases check candidate inclusion and exclusion, exact final SQL text, quote escaping, ranking repeatability, and cancellation. They include catalog and schema prefixes, suffix sources, CTEs, derived tables, correlation, shadowing, sibling isolation, set operations, `APPLY`, wildcard expansion, `INSERT`, `UPDATE`, script variables and tables, routines, data types, FK conditions, and protected text. UTF-16 checks include CRLF, accented identifiers, and supplementary characters before the edit. Further regressions cover provider-quoted type names, subsequent `SET` assignments, wildcard suppression for unknown sources, fuzzy abbreviations, PostgreSQL identifier and CTE case, casts, dollar strings, native fallback lists, and grammar-guided clause continuations.
+Con trỏ request và vùng edit trả về dùng offset UTF-16 trong tài liệu gốc. Chỉ áp dụng edit khi tài liệu đã chụp và `ExpectedText` vẫn khớp.
 
-[CompletionGrammarChecks](../../../scripts/CompletionGrammarChecks/README.md) runs direct inspector checks. These include legal and forbidden expected words, context categories, bounded fallback, cancellation, deterministic results, concurrent dialect inspection, and unchanged formatter output.
+```csharp
+using Zea.SqlFormat.Completion;
 
-The SQL Server catalog comparer controls semantic resolution and shadowing. PostgreSQL uses ordinal comparison after unquoted tokens fold to lower case, even when a metadata provider supplies a generic case-insensitive flag. Candidate filtering remains case-insensitive, following DBeaver's word matching. Exact matches precede prefixes, and prefixes precede fuzzy matches. Unknown metadata still allows keywords, dialect fallback functions and types, and locally derived outputs. The engine never executes the editor buffer.
+var request = new CompletionRequest("SELECT c.Na FROM dbo.Customer c", 11);
+var catalog = new SqlCatalogSnapshot("FixtureDb", "dbo", false,
+	[new("dbo", "Customer", false, [new("Name", "nvarchar")])], [], []);
+var batch = new SqlCompletionEngine().Complete(request, catalog);
+var item = batch.Items.Single(i => i.Kind == CompletionKind.Column);
+var sql = request.Text[..item.Edit.Span.Start] + item.Edit.NewText + request.Text[item.Edit.Span.End..];
+```
 
-PostgreSQL unqualified relations follow the catalog's ordered `SearchPath`. An omitted path uses only `DefaultSchema`; an explicitly empty path resolves no unqualified relation. Partial CTE and derived column lists preserve the remaining output columns. Wildcard expansion retains same-scope sources with colliding basenames and qualifies their columns.
+SQL sau edit là `SELECT c.Name FROM dbo.Customer c`.
 
-## Known gaps
+<a id="kiem-tra-grammar"></a>
 
-- These checks use fixed expectations derived from inspected source and SQL semantics. They are not a captured DBeaver or SQLPrompt differential corpus. Full candidate, ranking, or insertion parity is unproven.
-- The ATN inspection is a partial port with explicit work limits. Uncertain predicates and unsupported paths retain recovery lists. Full semantic-origin dispatch and DBeaver parser prediction recovery are not ported. Dialect keyword policies cover the verified contexts and are not a full grammar vocabulary.
-- Fuzzy scoring is adapted from DBeaver. Completion preferences, auto-generated aliases, locale-dependent matching, case-conversion preferences, and exact DBeaver proposal ordering are not implemented. Ranking is deterministic and local to this engine.
-- T-SQL and PostgreSQL have verified engine scenarios. Full dialect completion parity is not established. PostgreSQL fallback function and type lists are partial. Unsupported dialect selectors produce no completion proposals.
-- Stored-procedure bodies, nested procedural blocks, `MERGE`, `PIVOT`, `UNPIVOT`, natural joins, `USING`, table-valued constructors, and dialect-specific expressions do not have complete semantic models. Semicolonless statement separation is a recovery heuristic.
-- Function parameter metadata cannot describe a table-valued function's return tuple. Routine overloads, composite members, sequences, pseudo-columns, and server-linked catalogs need additional contracts and source ports.
-- Base-table column alias lists and schema-qualified outer references hidden by an inner source with the same basename do not have complete semantic models.
-- Script-local tables come from prior `CREATE TABLE #name` and `DECLARE @name TABLE` statements. `SELECT INTO`, dynamic SQL, and temporary tables created elsewhere are not discovered. Variables reset at `GO`. Temporary tables persist across `GO` until a script `DROP TABLE`.
-- Recursive CTEs with explicit column lists have known outputs. Recursive output inference without a list, forward CTE references, and full expression type inference are incomplete. PostgreSQL cast output inference covers direct column references with simple qualified types, modifiers, and array suffixes. Multiword cast expressions and Unicode-escaped identifiers remain incomplete.
-- Quoted-identifier recovery favors preserving a suffix clause when the identifier is unfinished. Ambiguous malformed SQL cannot always distinguish a real space-containing identifier from a later clause.
-- The pure engine checks do not prove external editor capture, focus preservation, popup behavior, guarded commit, or undo. The Windows host must verify those behaviors separately.
+## Kiểm tra grammar
+
+`CompletionGrammarInspector.Inspect` dùng ATN của `SQLStandardLexer` và `SQLStandardParser` đã sinh. Inspector đọc tiền tố token trước con trỏ mà không gọi parser formatter nghiêm ngặt hoặc phân giải đối tượng catalog. Từ hoặc identifier có trích dẫn chạm con trỏ là phần lọc completion và chưa được tiêu thụ. Vì vậy, `ORDER B|Y` dự đoán `BY`. `ExpectedWords` chứa từng token theo thứ tự ordinal.
+
+`IsReliable` yêu cầu duyệt xong mà không phục hồi, gặp predicate hay transition chưa hỗ trợ, thiếu lookahead hoặc chạm giới hạn tài nguyên. Kết quả không đáng tin cậy vẫn có thể chứa dự đoán, nhưng bên gọi giữ chính sách phục hồi riêng. Khi hết giới hạn công việc, inspector trả `CompletionGrammarInspection.Unavailable`. Hủy request ném `OperationCanceledException`.
+
+Giới hạn mỗi request gồm 32.768 đơn vị mã UTF-16 ở tiền tố, 1.024 token, 16.384 cấu hình mỗi lượt duyệt, 65.536 frame gọi được intern, độ sâu gọi 96 và 250.000 bước công việc. Hậu tố không dùng hạn mức tiền tố.
+
+Mỗi cấu hình ATN giữ số trạng thái, frame gọi được intern và mức chưa chắc chắn. Frame giữ frame bao ngoài, trạng thái trở về, rule, độ sâu và mức lồng rule bị loại trừ. Rule trở về qua điểm tiếp tục đã ghi. Thực thi tiền tố giữ mọi đường khớp. Dự đoán theo transition epsilon và rule mà không tiêu thụ token tiếp theo. Thu thập keyword loại trừ thân rule identifier và phục hồi.
+
+Các method kiểm tra được chuyển từ `plugins/org.jkiss.dbeaver.model.lsm/src/org/jkiss/dbeaver/model/stm/LSMInspections.java` của DBeaver, được ghi trong [manifest source](dbeaver-source-manifest.tsv).
+
+| Method DBeaver | Method C# | Hành vi |
+| --- | --- | --- |
+| `runAtn` | `Inspection.Run`, `Inspection.Walk` | Duyệt các đường tiền tố khớp với giới hạn công việc và frame gọi. |
+| `collectFollowingTerms` | `Inspection.Walk` với token null | Thu thập transition token kế tiếp và khả năng đi tới rule. |
+| `performPresenceTests` | `RecordFrame`, `RecordRule` | Ghi rule liên quan từ các ngăn xếp gọi còn tồn tại. |
+| `performSubtreeTests` | `RecordFrame` | Giữ kiểm tra cây con không mong đợi cho điều kiện, mục SELECT và tham chiếu bảng. |
+| `collectTokenPredictions`, `getTransitionTokens` | `CollectWords` | Đọc nhãn atom, range và set. Wildcard và tập phủ định không cung cấp từ. |
+| `inspectAbstractSyntaxAtState` | Tạo kết quả `Inspection.Run` | Kết hợp sự hiện diện và khả năng đi tới thành các cờ nhóm. |
+| `prepareAbstractSyntaxInspection`, `inspectAbstractSyntaxAtTreeState` | `ReadPrefix`, `Inspection.Run` | Dựng lại trạng thái gọi từ thực thi tiền tố. |
+
+Inspector dùng tên token keyword đã sinh thay registry từ dành riêng của DBeaver. Grammar chấp nhận một số cấu trúc ngoài dialect, nên duyệt đáng tin cậy không xác nhận server chấp nhận SQL. Chính sách dialect giới hạn từ được gợi ý. Action và predicate phụ thuộc ngữ cảnh làm đường duyệt mất độ tin cậy khi không thể xác định kết quả từ tiền tố.
+
+Reader ngữ nghĩa vẫn đọc toàn bộ buffer để phân giải nguồn trong hậu tố `FROM`, đầu ra CTE, alias và scope tham chiếu truy vấn ngoài. Cơ chế dự phòng grammar giữ hành vi completion ngữ nghĩa.
+
+`AddKeywords` giữ danh sách phục hồi của dialect khi kiểm tra không đáng tin cậy. Kết quả đáng tin cậy cung cấp từng từ riêng. Builder giữ gợi ý ghép khi từ đầu được mong đợi và được chính sách dialect cho phép. Mệnh đề `ORDER` hoặc `GROUP` chưa hoàn chỉnh gợi ý `BY` trước khi tiếp tục gợi ý cột.
+
+<a id="hanh-vi-da-co-checks"></a>
+
+## Hành vi đã có checks
+
+[CompletionChecks](../../../scripts/CompletionChecks/README.md) chạy các tình huống C# có kết quả xác định. Checks kiểm tra có hoặc không có candidate, SQL cuối chính xác, escape trích dẫn, xếp hạng lặp lại và hủy request. Các ca gồm tiền tố catalog và schema, nguồn ở hậu tố, CTE, bảng dẫn xuất, tham chiếu truy vấn ngoài, che khuất tên, cách ly ngang cấp, phép toán tập hợp, `APPLY`, mở rộng wildcard, `INSERT`, `UPDATE`, biến và bảng script, routine, kiểu dữ liệu, điều kiện FK và văn bản được bảo vệ. Checks UTF-16 gồm CRLF, identifier có dấu và ký tự ngoài BMP trước edit. Regression bổ sung gồm tên kiểu được provider trích dẫn, phép gán `SET` tiếp theo, chặn wildcard cho nguồn chưa biết, viết tắt fuzzy, hoa/thường identifier và CTE PostgreSQL, ép kiểu, dollar string, danh sách dự phòng native và gợi ý tiếp mệnh đề theo grammar.
+
+[CompletionGrammarChecks](../../../scripts/CompletionGrammarChecks/README.md) kiểm tra trực tiếp inspector. Các ca gồm từ mong đợi hợp lệ và bị cấm, nhóm ngữ cảnh, dự phòng có giới hạn, hủy request, kết quả xác định, kiểm tra đồng thời nhiều dialect và giữ nguyên đầu ra formatter.
+
+Bộ so sánh catalog SQL Server quyết định phân giải ngữ nghĩa và che khuất tên. PostgreSQL so sánh ordinal sau khi chuyển token không có trích dẫn về chữ thường, kể cả khi provider metadata cung cấp cờ không phân biệt hoa/thường tổng quát. Lọc candidate vẫn không phân biệt hoa/thường theo cách so khớp từ của DBeaver. Khớp chính xác xếp trước khớp tiền tố; khớp tiền tố xếp trước khớp fuzzy. Khi thiếu metadata, engine vẫn cho phép keyword, hàm và kiểu dự phòng của dialect, cùng đầu ra suy ra cục bộ. Engine không thực thi buffer editor.
+
+Relation PostgreSQL không có schema tuân theo `SearchPath` có thứ tự của catalog. Khi không truyền path, engine chỉ dùng `DefaultSchema`; path rỗng tường minh không phân giải relation không có schema nào. Danh sách cột CTE và bảng dẫn xuất chưa đầy đủ giữ các cột đầu ra còn lại. Mở rộng wildcard giữ nguồn cùng scope có tên cuối trùng nhau và thêm qualifier cho cột.
+
+| Điều kiện SQL hoặc catalog | Hành vi completion |
+| --- | --- |
+| `WITH x(k) AS (SELECT isbn,title FROM public.books) SELECT * FROM x` | Mở rộng gồm `k, title`. |
+| `SELECT * FROM (SELECT isbn,title FROM public.books) x(k)` | Mở rộng gồm `x.k, x.title`. |
+| Hai cột đầu ra với ba alias | Không có mở rộng wildcard. |
+| Bộ cột có wildcard hoặc nguồn chưa phân giải | Không có mở rộng wildcard. |
+| PostgreSQL `SELECT * FROM a.orders CROSS JOIN b.orders` | Mở rộng gồm cả hai bộ cột với qualifier `a.orders` và `b.orders`. |
+| `orders` với search path `public,a,b` | Phân giải dùng mục path khớp đầu tiên. |
+| Relation duy nhất `other.hidden` nằm ngoài path | `hidden` không có schema vẫn chưa được phân giải. |
+
+<a id="gioi-han-da-biet"></a>
+
+## Giới hạn đã biết
+
+- Checks dùng expected output cố định suy ra từ source đã đọc và ngữ nghĩa SQL. Checks không dùng corpus so sánh khác biệt được ghi từ DBeaver hoặc SQLPrompt. Chưa chứng minh tương đương đầy đủ về candidate, xếp hạng hoặc chèn.
+- Kiểm tra ATN là bản chuyển một phần với giới hạn công việc tường minh. Predicate chưa chắc chắn và đường chưa hỗ trợ giữ danh sách phục hồi. Chưa chuyển đầy đủ điều phối theo nguồn gốc ngữ nghĩa và phục hồi dự đoán parser DBeaver. Chính sách keyword của dialect chỉ bao phủ ngữ cảnh đã kiểm chứng, chưa phải toàn bộ từ vựng grammar.
+- Điểm fuzzy được chuyển từ DBeaver. Chưa triển khai tùy chọn completion, tự tạo alias, so khớp theo locale, tùy chọn đổi hoa/thường và thứ tự gợi ý DBeaver chính xác. Xếp hạng có kết quả xác định trong phạm vi engine này.
+- T-SQL và PostgreSQL có các tình huống engine đã kiểm chứng. Chưa xác lập tương đương completion đầy đủ cho dialect. Danh sách hàm và kiểu dự phòng PostgreSQL chưa đầy đủ. Chọn dialect chưa hỗ trợ không tạo gợi ý completion.
+- Thân stored procedure, khối thủ tục lồng nhau, `MERGE`, `PIVOT`, `UNPIVOT`, natural join, `USING`, hàm tạo giá trị bảng và biểu thức riêng của dialect chưa có mô hình ngữ nghĩa đầy đủ. Tách câu lệnh không có dấu chấm phẩy là heuristic phục hồi.
+- Metadata tham số hàm không mô tả được bộ cột trả về của hàm trả bảng. Overload routine, thành viên composite, sequence, cột giả và catalog liên kết server cần thêm hợp đồng và chuyển source.
+- Danh sách alias cột của bảng gốc và tham chiếu scope ngoài có schema bị nguồn scope trong cùng tên cuối che khuất chưa có mô hình ngữ nghĩa đầy đủ.
+- Bảng cục bộ trong script lấy từ câu lệnh `CREATE TABLE #name` và `DECLARE @name TABLE` phía trước. Engine không phát hiện `SELECT INTO`, SQL động hoặc bảng tạm được tạo ở nơi khác. Biến được đặt lại tại `GO`. Bảng tạm tồn tại qua `GO` tới khi script có `DROP TABLE`.
+- CTE đệ quy có danh sách cột tường minh có đầu ra đã biết. Suy ra đầu ra đệ quy không có danh sách, tham chiếu CTE phía trước và suy luận kiểu biểu thức đầy đủ còn thiếu. Suy ra đầu ra ép kiểu PostgreSQL bao phủ tham chiếu cột trực tiếp với kiểu có qualifier đơn giản, modifier và hậu tố mảng. Biểu thức ép kiểu nhiều từ và identifier dùng Unicode escape còn thiếu.
+- Phục hồi identifier có trích dẫn ưu tiên giữ mệnh đề hậu tố khi identifier chưa hoàn chỉnh. SQL sai định dạng mơ hồ không phải lúc nào cũng phân biệt được tên thật có khoảng trắng với mệnh đề phía sau.
+- Checks engine thuần không chứng minh đọc editor ngoài, giữ focus, hành vi popup, áp dụng edit có bảo vệ hoặc undo. Host Windows phải kiểm chứng riêng các hành vi đó.

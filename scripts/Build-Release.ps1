@@ -74,9 +74,11 @@ Các thông báo của thành phần bên thứ ba được giữ trong thư m�
 | SQLFluff | [MIT](licenses/SQLFluff.txt) |
 | Microsoft ScriptDom | [MIT](licenses/ScriptDom.txt) |
 | Velopack | [MIT](licenses/Velopack.txt) |
-| Avalonia và Avalonia.Themes.Fluent | [MIT](licenses/Avalonia.txt) |
-| Token Google Material 3 v0.192 đã điều chỉnh | [Apache 2.0](licenses/MaterialTokens.txt), [thông báo](licenses/MaterialTokens.NOTICE.txt) |
-| Roboto Regular và Medium | [Apache 2.0](licenses/Roboto.txt), [thông báo](licenses/Roboto.NOTICE.txt) |
+| Zea.Core.Avalonia | [AGPL v3](licenses/Zea.Core.Avalonia.txt), [thông báo](licenses/Zea.Core.Avalonia.NOTICE.md) |
+| Ant Design 6.7.2 | [MIT](licenses/Ant-Design-MIT.txt) |
+| Avalonia và Avalonia.Themes.Fluent | [MIT](licenses/Avalonia-MIT.txt) |
+| Nguồn Google Material được giữ để ghi nhận lịch sử | [Apache 2.0](licenses/Google-Material-Apache-2.0.txt) |
+| Roboto Regular, Medium và Bold dự phòng | [Apache 2.0](licenses/Roboto.txt), [thông báo](licenses/Roboto.NOTICE.txt) |
 
 Các package NuGet khác giữ giấy phép của upstream. Danh sách dependency và hướng dẫn build nằm trong mã nguồn của tag trên.
 '@

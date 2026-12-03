@@ -1,16 +1,37 @@
-# Check settings and update presentation
+# Kiểm tra trạng thái trình bày của settings và cập nhật
 
-Run from the repository root with .NET 10.
+Kiểm tra binding settings và cập nhật mà không tạo cửa sổ Avalonia.
+
+<a id="chuan-bi"></a>
+
+## Chuẩn bị
+
+Dùng .NET 10 SDK. Chạy từ thư mục gốc repository.
+
+<a id="chay-checks"></a>
+
+## Chạy checks
 
 ```powershell
 dotnet run --project scripts/PresentationChecks -c Release
+```
+
+Lần chạy thành công in `Passed <count> presentation checks without Avalonia or a Window.` và trả mã `0`.
+
+Để chạy thêm kiểm tra format, startup và updater, dùng Windows, PowerShell 7 và checkout `Zea.Core` nằm cạnh repository này. Chạy lệnh sau.
+
+```powershell
 ./scripts/RefactorChecks/Run.ps1 -Group all -Check @('format-fixtures', 'presentation', 'startup', 'updater')
 ```
 
-The executable source-links `MainWindowViewModel`, `FeatureSettings`, and the existing `AppUpdater` status definitions. It uses the existing Velopack package and has no Avalonia dependency. It does not construct a Window, save user settings, change startup registration, or contact an update server.
+Chỉ chấp nhận báo cáo runner khi `Complete` là `true` và `Status` là `PASS`.
 
-The checks observe initial loading, each of the six edits, complete settings snapshots, equal assignments, property notifications, and callback-driven rollback without another save. Every update phase has expectations for title, button text, restart visibility, enabled state, and command availability. Action checks cover callback forwarding, disabled commands, and restoring availability after the existing failed-restart refresh.
+<a id="pham-vi-kiem-tra"></a>
 
-`MainWindowViewModel` owns those bindings. `App.ChangeSettings` still owns runtime apply, persistence, and compensation. `App` also retains update subscriptions, UI-thread dispatch, scheduling, shutdown, and restart recovery. `AppUpdater` owns update operations. `MainWindow` owns close/hide behavior, notification construction, and toast rendering.
+## Phạm vi kiểm tra
 
-These headless checks do not prove live checkbox binding, window reopen behavior, notifications, or restart timing. Verify those against the actual Settings window separately.
+Checks bao phủ settings ban đầu, sáu thay đổi, snapshot đầy đủ, gán lại cùng giá trị, thông báo property và khôi phục qua callback. Checks cập nhật bao phủ tiêu đề, chữ nút, hiển thị nút restart, trạng thái enabled, chuyển tiếp command và phục hồi sau restart thất bại.
+
+Project dùng source-link cho `MainWindowViewModel`, `FeatureSettings` và định nghĩa trạng thái `AppUpdater`. Project dùng Velopack và không phụ thuộc Avalonia. Checks không lưu settings, đổi đăng ký startup hoặc liên hệ server cập nhật.
+
+Dùng [checklist UI settings](../../docs/02-kiem-chung.md#kiem-tra-cua-so-cai-dat) để xác minh binding thật, mở lại, thông báo và vòng đời. Xem [trách nhiệm thành phần](../../docs/01-kien-truc.md#settings-va-cap-nhat) để hiểu phân chia giữa view và dịch vụ.

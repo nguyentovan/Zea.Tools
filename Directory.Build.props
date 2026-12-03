@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <ZeaCoreRoot Condition="'$(ZeaCoreRoot)' == ''">$(MSBuildThisFileDirectory)../Zea.Core</ZeaCoreRoot>
     <TargetFrameworkCommon>net10.0</TargetFrameworkCommon>
     <TargetFrameworkSuffixWindows>-windows</TargetFrameworkSuffixWindows>
     <LangVersion>latest</LangVersion>

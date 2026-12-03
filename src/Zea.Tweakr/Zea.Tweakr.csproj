@@ -9,18 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" />
-    <PackageReference Include="Avalonia.Desktop" />
-    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <ProjectReference Include="$(ZeaCoreRoot)/src/Avalonia.Desktop/Zea.Core.Avalonia.Desktop.csproj" />
     <PackageReference Include="Velopack" />
     <AvaloniaResource Include="Assets/Zea.Tweakr.ico" />
-    <AvaloniaResource Include="Assets/Fonts/*.ttf" />
+    <None Update="*.design.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
     <None Update="licenses/Velopack.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="licenses/Avalonia.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="licenses/MaterialTokens.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="licenses/MaterialTokens.NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="licenses/Roboto.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="licenses/Roboto.NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../Zea.Explorer/Zea.Explorer.csproj" />
     <ProjectReference Include="../Zea.SqlIntegration/Zea.SqlIntegration.csproj" />
     <ProjectReference Include="../Zea.SqlFormat/Zea.SqlFormat.csproj" />

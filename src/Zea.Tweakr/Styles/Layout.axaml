@@ -1,0 +1,11 @@
+<Styles xmlns="https://github.com/avaloniaui">
+  <Style Selector="TabControl.settings-navigation /template/ ItemsPresenter#PART_ItemsPresenter">
+    <Setter Property="Margin" Value="0,0,24,0" />
+  </Style>
+  <Style Selector="TabControl.settings-navigation.sidebar-collapsed /template/ ItemsPresenter#PART_ItemsPresenter">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="TabControl.settings-navigation TabItem">
+    <Setter Property="Width" Value="144" />
+  </Style>
+</Styles>

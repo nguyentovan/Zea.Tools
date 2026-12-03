@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <Using Include="System.IO" />
-    <PackageReference Include="Avalonia" />
+    <ProjectReference Include="$(ZeaCoreRoot)/src/Avalonia/Zea.Core.Avalonia.csproj" />
     <ProjectReference Include="../Zea.Sql.Core/Zea.Sql.Core.csproj" />
   </ItemGroup>
 

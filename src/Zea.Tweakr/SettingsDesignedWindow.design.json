@@ -1,0 +1,19 @@
+{
+  "bindings": {
+    "Title": "Zea · thiết kế",
+    "ExplorerTab": true,
+    "SqlFormat": true,
+    "SqlLogConvert": true,
+    "SqlCompletion": true,
+    "StartWithWindows": false,
+    "CloseToTray": true,
+    "CheckUpdateText": "Kiểm tra cập nhật",
+    "CanCheckForUpdates": true,
+    "CanRestartForUpdate": false,
+    "IsRestartVisible": false,
+    "IsUpdateProgressVisible": false,
+    "UpdateProgress": 0,
+    "IsUpdateProgressIndeterminate": false,
+    "UpdateProgressText": "Đang tải bản cập nhật · 50%"
+  }
+}

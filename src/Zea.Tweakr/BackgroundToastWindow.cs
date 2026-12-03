@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
-using Avalonia.Media;
 
 namespace Zea.Tweakr;
 
@@ -21,7 +20,7 @@ internal sealed class BackgroundToastWindow : Window
         ShowActivated = false;
         ShowInTaskbar = false;
         Topmost = true;
-        Background = Brushes.Transparent;
+        Classes.Add("zea-ant-overlay");
         TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent };
 
         _notifications = new WindowNotificationManager

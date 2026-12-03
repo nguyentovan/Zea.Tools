@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Platform;
 using System.Runtime.InteropServices;
 using Zea.SqlIntegration.Completion;
@@ -26,18 +25,20 @@ internal sealed class SqlSchemaRefreshWindow : Window
         Topmost = true;
         WindowDecorations = WindowDecorations.None;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
-        Background = Brush.Parse("#FFFFFF");
-        Foreground = Brush.Parse("#17202C");
-
+        Classes.Add("zea-ant-overlay");
         var content = new StackPanel { Spacing = 10 };
-        content.Children.Add(new TextBlock { Text = "Đang cập nhật cache schema", FontSize = 14, FontWeight = FontWeight.SemiBold });
-        _stage.FontSize = 12;
-        _stage.Foreground = Brush.Parse("#35445B");
+        var title = new TextBlock { Text = "Đang cập nhật cache schema" };
+        title.Classes.Add("zea-ant-title-small");
+        content.Children.Add(title);
+        _stage.Classes.Add("zea-ant-body-small");
+        _stage.Classes.Add("zea-ant-secondary");
         content.Children.Add(_stage);
-        content.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 4, HorizontalAlignment = HorizontalAlignment.Stretch });
-        Content = new Border { BorderBrush = Brush.Parse("#C2CBD7"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(5), Padding = new Thickness(16), Child = content };
+        var progress = new ProgressBar { IsIndeterminate = true, HorizontalAlignment = HorizontalAlignment.Stretch };
+        progress.Classes.Add("zea-ant-progress-linear");
+        content.Children.Add(progress);
+        var surface = new Border { Padding = new Thickness(16), Child = content };
+        surface.Classes.Add("zea-ant-popup");
+        Content = surface;
         SetStage(SqlCatalogRefreshStage.CheckingEditor);
 
         var screen = GetWindowRect(editor, out var bounds)

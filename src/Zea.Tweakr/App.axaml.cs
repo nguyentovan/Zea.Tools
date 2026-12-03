@@ -1,11 +1,9 @@
 using System.Diagnostics;
 using Avalonia;
-using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Notifications;
 using Avalonia.Markup.Xaml;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using Zea.Explorer;
 using Zea.SqlIntegration;
@@ -19,7 +17,7 @@ public partial class App : Application
     private readonly SqlSelectionService _sql = new();
     private readonly ExplorerService _explorer = new();
     private IClassicDesktopStyleApplicationLifetime? _desktop;
-    private MainWindow? _window;
+    private SettingsDesignedWindow? _window;
     private BackgroundToastWindow? _backgroundToast;
     private SqlSchemaRefreshWindow? _schemaRefreshWindow;
     private WindowsHotkeys? _hotkeys;
@@ -37,11 +35,6 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        var notificationTheme = (ControlTheme)this.FindResource(typeof(NotificationCard))!;
-        var toastEntrance = (Animation)this.FindResource("ToastEntranceAnimation")!;
-        // A BasedOn theme would also run Fluent's original bounce after the slide finishes.
-        notificationTheme.Animations.Clear();
-        notificationTheme.Animations.Add(toastEntrance);
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -118,11 +111,11 @@ public partial class App : Application
         window.Activate();
     }
 
-    private MainWindow GetWindow()
+    private SettingsDesignedWindow GetWindow()
     {
         if (_window is null)
         {
-            _window = new MainWindow
+            _window = new SettingsDesignedWindow
             {
                 DataContext = new MainWindowViewModel(_settings, _updater.Status,
                     ChangeSettings, QueueUpdateCheck, RestartForUpdate, OpenLogFolder)
@@ -405,7 +398,7 @@ public partial class App : Application
             {
                 _window.ShowUpdateResult(status);
             }
-            else if (MainWindow.CreateUpdateNotification(status) is { } notification)
+            else if (SettingsDesignedWindow.CreateUpdateNotification(status) is { } notification)
             {
                 ShowBackgroundToast($"{notification.Title}\n{notification.Message}".TrimEnd(), notification.Type);
             }

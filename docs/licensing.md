@@ -14,13 +14,14 @@ Phạm vi cấp phép trên áp dụng cho `Zea.Sql.Core` và `Zea.SqlFormat`. C
 | [SQLFluff](https://github.com/sqlfluff/sqlfluff/tree/4.5.0) | Grammar SELECT, JOIN và WITH port sang C# | [MIT](../src/Zea.Sql.Core/licenses/SQLFluff.txt) |
 | [Microsoft ScriptDom](https://github.com/microsoft/SqlScriptDOM) | Phân tích T-SQL | [MIT](../src/Zea.Sql.Core/licenses/ScriptDom.txt) |
 | [Velopack](https://github.com/velopack/velopack) | Đóng gói portable và cập nhật ứng dụng | [MIT](../src/Zea.Tweakr/licenses/Velopack.txt) |
-| [Avalonia và Avalonia.Themes.Fluent 12.1.6](https://github.com/AvaloniaUI/Avalonia/tree/12.1.6) | UI và template Fluent chính thức | [MIT](../src/Zea.Tweakr/licenses/Avalonia.txt) |
-| [Google Material 3 v0.192](https://github.com/material-components/material-web/tree/875a8b6b8827de2efdd51fc0c387c90b9954404a/tokens/versions/v0_192) | Token màu, hình dạng, trạng thái và typography đã điều chỉnh cho Avalonia | [Apache 2.0](../src/Zea.Tweakr/licenses/MaterialTokens.txt), [thông báo thay đổi](../src/Zea.Tweakr/licenses/MaterialTokens.NOTICE.txt) |
-| [Roboto Regular và Medium](https://github.com/googlefonts/roboto-2/tree/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted) | Font tĩnh được nhúng, phiên bản 2.001047 | [Apache 2.0](../src/Zea.Tweakr/licenses/Roboto.txt), [thông báo](../src/Zea.Tweakr/licenses/Roboto.NOTICE.txt) |
+| [Avalonia và Avalonia.Themes.Fluent 12.1.6](https://github.com/AvaloniaUI/Avalonia/tree/12.1.6) | UI và template Fluent chính thức | MIT; thông báo do Core cung cấp trong `licenses/Avalonia-MIT.txt` |
+| [Ant Design 6.7.2](https://github.com/ant-design/ant-design/tree/6.7.2) | Nguồn token Light/Dark và style component cho theme Ant trong Core | MIT; thông báo do Core cung cấp trong `licenses/Ant-Design-MIT.txt` |
+| [Google Material 3 v0.192](https://github.com/material-components/material-web/tree/875a8b6b8827de2efdd51fc0c387c90b9954404a/tokens/versions/v0_192) | Nguồn lịch sử và ghi nhận bản quyền được Core giữ lại; không phải theme đang dùng | Apache 2.0; thông báo do Core cung cấp trong `licenses/Google-Material-Apache-2.0.txt` |
+| [Roboto Regular và Medium](https://github.com/googlefonts/roboto-2/tree/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted) | Font tĩnh được nhúng, phiên bản 2.001047 | Apache 2.0; thông báo do Core cung cấp trong `licenses/Roboto.txt` và `licenses/Roboto.NOTICE.txt` |
 
 Bảng liệt kê các thành phần có file license lưu trong source. Các package NuGet khác có giấy phép riêng. Xem [phiên bản dependency](../Directory.Packages.props) và các `.csproj` để tra package đang dùng.
 
-Nguồn, giá trị token và phạm vi tùy biến theme nằm trong [tài liệu theme](theme.md). Hai file Roboto được giữ nguyên từ upstream, có glyph tiếng Việt cho nội dung cài đặt.
+Theme, font và thông báo nguồn của UI do `Zea.Core.Avalonia` sở hữu. Core đưa giấy phép và thông báo upstream vào output và bản publish; Tools chỉ giữ giấy phép riêng của các dependency còn lại. Xem [tài liệu theme](01-kien-truc.md).
 
 ## Nguồn gốc mã nguồn
 

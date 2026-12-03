@@ -1,39 +1,72 @@
-# Record a SQL completion engine baseline
+# Ghi số đo ban đầu cho engine gợi ý SQL
 
-Run this from the repository root in PowerShell. Cached NuGet packages and the win-x64 runtime and ReadyToRun packs must already exist.
+Ghi chi phí API `Complete`, `Prepare` và `TryFilter` sau warmup cho một bản build production. Công cụ không so sánh với bản thay đổi hoặc đo độ trễ từ phím bấm tới popup.
 
-```powershell
-& ./scripts/CompletionLatencyChecks/Run.ps1
-```
+<a id="chuan-bi"></a>
 
-The script publishes `CompletionLatencyChecks` in Release with its production `Zea.Sql.Core` dependency. It uses the win-x64, self-contained, ReadyToRun, untrimmed, and multiple-file settings in `scripts/Build-Release.ps1`. Restore uses the existing package cache with all package feeds disabled. PackagesPath defaults to the packages directory beside the repository. Each run creates a new `artifacts/performance/sql-completion/latency-*` directory. Publish and measurement commands use the Windows lifetime-job helper in `scripts/SqlFormatChecks`, with bounded execution and streaming logs.
+## Chuẩn bị
 
-The result records a baseline for one unchanged production build. It has no candidate comparison or speedup verdict. Status VALIDATED_BASELINE means the requested work and outputs passed validation. PerformanceVerdict remains INCONCLUSIVE. There is no keyboard hook, host capture, dispatcher, popup layout, rendering, database, or network activity in the measured executable. Engine API results cannot establish input-to-popup latency. No engine hotspot profile runs, so the source-based limiter remains an inference.
+- Windows x64, PowerShell 7 và .NET 10 SDK.
+- Package NuGet, runtime pack win-x64 và các pack ReadyToRun đã có trong cache. Bước restore tắt các nguồn package.
+- Cache package hiện có tại `../packages`, hoặc cache truyền qua `-PackagesPath`.
+- Git HEAD hợp lệ và source không đổi trong suốt lần chạy.
 
-T-SQL and PostgreSQL each have fixtures with 72 and 4096 columns. T-SQL uses one dbo.Patient relation and PostgreSQL uses public.patient with lowercase column names. The request selects a qualified p. prefix through that table alias. The fixed sequence types and backspaces through Name and Family, clears the word, and types and deletes a prefix with no matches. PostgreSQL uses lowercase words. The first eight columns have fixed names. The remaining columns are Field0000 and following names, lowercase for PostgreSQL. Known counts reject missing candidates or empty work. These synthetic fixtures do not cover large SQL documents, joins, live schema queries or every completion role.
+Chạy lệnh từ thư mục gốc repository.
 
-Before any timing, all four fixtures must pass validation. The executable compares the initial prepared batch with Complete. For every word, it compares ordered items, labels, details, kinds, filter text, scores, edit spans, expected text, inserted text, and edit caret positions. It also checks CreateRequest, TryMatch, the exact expected item count, and the whole-word edit. Already canceled Complete, Prepare, and TryFilter calls must throw. Unsafe words must be rejected. Any mismatch stops the run with a failed JSON result. Validation records exact request texts, catalog hashes, expected counts and batch checksums.
+<a id="xac-minh-workload"></a>
 
-Three APIs are recorded separately.
-
-- Complete uses each independently built current request.
-- TryFilter uses one previously prepared session for the same words.
-- Prepare creates a fresh session at the empty word and consumes its initial batch. The process and syntax caches are warm. This is preparation cost, not cold process startup.
-
-All APIs receive three warmup cycles by default. Untimed pilot runs choose a fixed cycle count for each API to target 200 milliseconds of API work per trial, capped at 512 cycles. Different call counts keep both short and long calls measurable. Results are normalized per completed API call. Every API, dialect and catalog size has at least seven trials. The three API positions rotate each trial. All warmup and pilot observations remain in the report. This is a baseline run. A future candidate comparison still needs equal-work trunk/head trials in alternating order.
-
-Two monotonic timestamp reads bracket each real API invocation. Full result checksums run after the API timer stops and before the next call. Every result field contributes to a deterministic checksum. Every timed call must return the validated count and checksum. ApiAllocatedBytes sums current-thread allocation deltas around each API invocation, before checksum work. The JSON also records attempted and completed calls, returned items, rejections, cancellations, errors, whole-loop wall time, process CPU time, WorkloadAllocatedBytes and GC counts. The workload counters include validation and checksums. Neither allocation counter includes background-thread allocations. No thread switch occurs in these synchronous engine calls.
-
-Read results.json for the median and minimum-to-maximum range of trial averages in milliseconds and API bytes per completed call. These medians are not event-level percentiles. Machine snapshots contain Windows CIM CPU model, physical cores, logical processors, load percentage, and memory when access permits. They also record observed desktop processes and cumulative process CPU values. Those values are not per-process CPU rates. Snapshot failures remain explicit.
-
-The manifest records HEAD, dirty state, SDK, PowerShell, the existing offline package cache and paths to the source lists and published file hashes. Actual command arrays are in build.command.json and run.command.json. Source fingerprints cover the full Zea.Sql.Core and Zea.SqlFormat trees and shared build configuration, including Directory.Build.local.props when present. They also cover the measurement and process-helper sources. The executable records actual engine and harness assembly hashes. A changed source list or hash invalidates the run. Keep dirty-source fingerprints with HEAD because HEAD alone does not identify uncommitted code.
-
-Use explicit trial settings when comparing repeated runs.
+## Xác minh workload
 
 ```powershell
-& ./scripts/CompletionLatencyChecks/Run.ps1 -Runs 7 -WarmupCycles 3 -TargetMilliseconds 200 -MaximumCycles 512
+./scripts/CompletionLatencyChecks/Run.ps1 -ValidateOnly
 ```
 
-Use -ValidateOnly to build and check all fixtures without warmup, pilot or timed API observations. The result status is VALIDATION_ONLY and contains no timing verdict. An untimed allocation-accounting control invokes the existing surrogate-interior no-edit contract and records its actual allocation delta. This control is separate from the performance workload and summaries. Work is established by completed counts and checksums, so a valid zero-allocation result is accepted. The control does not impose an allocation budget on the engine. Existing output directories and result files are rejected.
+Script publish executable Release cùng dependency production `Zea.Sql.Core`. Đầu ra là self-contained win-x64, ReadyToRun, không trim và gồm nhiều file.
 
-No performance budget is evaluated by this baseline tool. A performance conclusion requires a candidate build, repeatability beyond trial spread, a profiled limiter, and separate input-to-popup evidence. Cold startup, startup-to-ready, settings apply, shutdown, schema refresh and idle CPU require their own controlled workloads. An ordinary Windows desktop and background applications can add noise, so retain the machine snapshots with the result.
+Lần chạy thành công in `Artifacts saved in` cùng thư mục đầu ra. Đọc `manifest.json` trong thư mục đó. Yêu cầu `Complete: true` và `Status: VALIDATION_ONLY`. Chế độ này không ghi thời gian.
+
+<a id="ghi-thoi-gian"></a>
+
+## Ghi thời gian
+
+```powershell
+./scripts/CompletionLatencyChecks/Run.ps1 -Runs 7 -WarmupCycles 3 -TargetMilliseconds 200 -MaximumCycles 512
+```
+
+Dùng thư mục `latency-*` mới nằm trực tiếp dưới `artifacts/performance/sql-completion` cho mỗi lần chạy. Script tự chọn thư mục này theo mặc định. Để chọn cache, thêm `-PackagesPath <cache-directory>`.
+
+Yêu cầu `Complete: true`, `Status: VALIDATED_BASELINE` và `SourceChanged: false` trong `manifest.json`. `PerformanceVerdict` giữ giá trị `INCONCLUSIVE` vì lần chạy không so sánh với bản thay đổi.
+
+<a id="doc-dau-ra"></a>
+
+## Đọc đầu ra
+
+| File | Mục đích |
+| --- | --- |
+| `results.json` | Đọc xác minh fixture, mẫu API, bộ đếm cấp phát và tổng hợp các lượt đo. |
+| `manifest.json` | Kiểm tra trạng thái hoàn tất, trạng thái chạy, HEAD, thay đổi cục bộ, SDK và xác minh source. |
+| `sources-before.json`, `sources-after.json` | Xác định source được đo, kể cả thay đổi chưa commit. |
+| `published-files.json` | Xác định binary đã publish bằng hash. |
+| `build.command.json`, `run.command.json` | Xem các mảng đối số lệnh đã chạy. |
+| `build.log`, `run.log` và log stderr | Chẩn đoán lỗi build hoặc workload. |
+| `machine-before.json`, `machine-after.json` | Kiểm tra CPU, bộ nhớ, tiến trình desktop đã quan sát và trường snapshot không đọc được. |
+
+Đọc trung vị và khoảng nhỏ nhất tới lớn nhất của trung bình các lượt đo, tính bằng mili giây, cùng số byte API cấp phát trên mỗi lời gọi hoàn tất. Các giá trị này không phải percentile của từng sự kiện. CPU tiến trình trong snapshot máy là giá trị tích lũy, không phải mức sử dụng CPU theo thời gian.
+
+<a id="xac-minh-pham-vi-ket-qua"></a>
+
+## Xác minh phạm vi kết quả
+
+Trước khi dùng số đo ban đầu, xác nhận các thông tin sau trong báo cáo.
+
+- Cả bốn fixture đều đạt. Mỗi dialect T-SQL và PostgreSQL dùng catalog có 72 và 4096 cột, một relation và tiền tố alias có dấu phân cách.
+- Mỗi từ trong chuỗi thao tác gõ và xóa cố định tạo đúng số candidate và checksum đã xác minh. Workload so sánh edit, label, detail, kind, filter text, score và vị trí con trỏ.
+- `Complete` dùng request mới, `TryFilter` dùng lại session đã chuẩn bị và `Prepare` đọc batch đầu của session mới với tiến trình và cache cú pháp đã warmup.
+- Mỗi API có ít nhất bảy lượt đo. Mặc định có ba chu kỳ warmup. Các lời gọi thăm dò chọn số chu kỳ để đạt khoảng 200 mili giây công việc API, tối đa 512 chu kỳ. Thứ tự API luân phiên giữa các lượt.
+- Bộ đo thời gian API loại trừ tạo request, tạo catalog, xác minh và checksum kết quả. `ApiAllocatedBytes` loại trừ tính checksum. Bộ đếm CPU, cấp phát và GC của toàn vòng lặp bao gồm xác minh và checksum.
+- Bộ đếm cấp phát chỉ tính thread hiện tại. Workload đồng bộ không đổi thread. Đối chứng cấp phát không edit, chạy ngoài phép đo thời gian, không áp đặt giới hạn cấp phát.
+- Fingerprint source trước và sau lần chạy khớp nhau. Executable ghi hash assembly engine và checks thực tế.
+
+Fixture không bao phủ tài liệu lớn, join, truy vấn schema thật hoặc mọi vai trò completion. Executable được đo không chạy đọc editor, dispatcher, bố cục popup, render, database hoặc mạng.
+
+Để kết luận tăng tốc, cần bản thay đổi, các lượt đo cùng khối lượng công việc, thứ tự build luân phiên, kiểm tra lặp lại và profile thao tác gây giới hạn. Đo riêng độ trễ popup, startup, settings, shutdown, refresh schema và idle CPU. Giữ snapshot máy vì hoạt động desktop có thể ảnh hưởng thời gian.

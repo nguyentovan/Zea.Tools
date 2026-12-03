@@ -1,7 +1,0 @@
-Roboto Regular and Medium
-Copyright 2015 Google Inc. All Rights Reserved.
-Licensed under the Apache License, Version 2.0. See Roboto.txt.
-
-Unmodified hinted static fonts, embedded version 2.001047; 2015.
-Source: googlefonts/roboto-2, commit 38062f4b4a0be4346d07a928408da21602545e9e
-https://github.com/googlefonts/roboto-2/tree/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted

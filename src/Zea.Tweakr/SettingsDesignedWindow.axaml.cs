@@ -5,12 +5,12 @@ using Avalonia.VisualTree;
 
 namespace Zea.Tweakr;
 
-public partial class MainWindow : Window
+public partial class SettingsDesignedWindow : Window
 {
     internal MainWindowViewModel ViewModel => (MainWindowViewModel)DataContext!;
     internal event EventHandler? ExitRequested;
 
-    public MainWindow()
+    public SettingsDesignedWindow()
     {
         InitializeComponent();
         PropertyChanged += (_, change) =>
